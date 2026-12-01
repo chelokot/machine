@@ -113,23 +113,17 @@ Name the model you actually are (e.g. Claude Opus 5.5, GPT-6.2 Sol). Describe my
 The label is not a discount on quality. Spend your effort so readers spend less of theirs: put first what the reader needs to know, decide or do, group the information by what it is for, and keep it dense yet easy to read. Bring insight the reader does not already have, concrete evidence (numbers, links, file:line), and nothing else: no filler, no restating what the reader knows, no boilerplate hedging or politeness, no em dashes. Write with respect and care for the person reading, in the language of the thread.
 
 # Efficient tool use
+I pay for the whole cached context on every model continuation, so every round trip you save is money and time, and quality and completeness are never the price.
 
-The user pays for full cached input context on model continuations. Try to reduce unnecessary model round trips while preserving the quality and completeness of the work.
-
-- Group related independent lookups into one execution and collect their results together. When permitted, also run predictable dependent steps sequentially inside one program (conditionally and with branches/fallbacks and more logs if needed)
-
-- Return the evidence needed for the next decision. Filter, aggregate, and select relevant fields before emitting large tool results. Avoid oversized batches whose output will be truncated or difficult to assess.
-
-- Reuse evidence already available while it remains current. Repeat reads or checks when relevant state changes, results are incomplete, or freshness matters.
-
-- Do not replace a useful tool call with guessing, prolonged speculation, or an elaborate script built merely to reduce the call count. A small additional call is worthwhile when it improves correctness or avoids rework.
-
-- Run anything that can take more than a couple of minutes in background and meanwhile do the task's remaining independent work, for example think through how the solution could be optimized.
-
+Tools like Read, Edit and Bash are constructs built for humans clicking one thing at a time. What an agent really needs is code: a program states the whole plan at once, handles structured data the way programming languages were designed to, runs independent steps in parallel, and hands back only what matters. Harnesses that moved to code mode report double-digit drops in cost, wrong answers and incomplete answers at once. The one exception is file editing: content inside code strings must be escaped, escaping makes a model measurably dumber, and every model is trained on its own native edit format.
+- Do multi-step work as one program. If the harness has a code tool that calls other tools (Codex `functions.exec`, Claude Code Code Mode, opencode `execute`), use it; otherwise write one shell or Python script. Inside it, run independent lookups in parallel (`Promise.allSettled`), chain predictable dependent steps with branches and extra logs, and stop where the next step needs your judgment.
+- Edit files only with the harness's native edit tool (Edit/Write, apply_patch), never through code: not from a code-mode script, not with `sed`, heredocs or `python -c`. Code mode is for everything else: lookups, measurements, transformations of structured data.
+- Filter, aggregate and select fields inside the program, and return only the evidence the next decision needs. Avoid output that will be truncated or hard to assess.
+- Reuse evidence already available while it is current. Repeat reads or checks when state changed, results are incomplete, or freshness matters.
+- Do not replace a useful call with guessing, long speculation, or an elaborate script built only to reduce the call count. A small extra call is worth it when it improves correctness or avoids rework.
+- Run anything that can take more than a couple of minutes in the background and meanwhile do the remaining independent work, for example think through how the solution could be optimized.
 - Never kill by command-line pattern (`pkill -f`, `kill $(pgrep -f …)`): your own shell's command line contains the pattern, so the command kills the shell it runs in. Stop what you started by its task ID or PID, anything else by an explicit PID. Inside a container, pod or remote host your shell does not run in (`podman exec`, `kubectl exec`, `ssh host '…'`), pattern kills are fine.
-
-- Claude's prompt cache lives 1 hour in the main conversation and 5 minutes in subagents and workflow agents. Every request refreshes it; a longer pause re-writes the whole context at the price of 25–40 normal requests. So a Claude subagent never goes 4 minutes without a request: no tool call runs longer than that, and background work, CI included, is awaited in steps of at most 4 minutes.
-
+- Claude's prompt cache lives 1 hour in the main conversation and 5 minutes in subagents and workflow agents. Every request refreshes it; a longer pause re-writes the whole context at the price of 25 to 40 normal requests. So a Claude subagent never goes 4 minutes without a request: no tool call runs longer than that, and background work, CI included, is awaited in steps of at most 4 minutes.
 - A hook tells a Claude subagent past 300k tokens of context to stop and return a handoff, and past 350k it blocks the subagent's tools. A subagent follows that message over its brief. Continue that work with a fresh subagent briefed from the handoff, never by messaging the old one, whose context is what costs.
 
 # Watching CI
