@@ -8,7 +8,7 @@ Every layer of a machine is described by public, content-addressed artifacts tha
 | --- | --- | --- | --- |
 | Host OS | `image/` (bootc, on top of `quay.io/shadowblue/main(-nvidia)`) | `image.yml`, daily | `bootc`/`rpm-ostree` staged updates |
 | User environment | `flake.nix`, `home/` (home-manager) | `nix.yml`, `flake.lock` updated weekly | `machine sync`, hourly |
-| Agent instructions | `home/agents/AGENTS.md` + private [`chelokot/agents-private`](https://github.com/chelokot/agents-private) | concatenated by home-manager activation into `~/.codex/AGENTS.md`, `~/.claude/CLAUDE.md`, `~/.config/opencode/AGENTS.md` | `machine sync` |
+| Agent instructions | `home/agents/header.md`, `home/agents/AGENTS.md` + private [`chelokot/agents-private`](https://github.com/chelokot/agents-private) | concatenated by home-manager activation into `~/.codex/AGENTS.md`, `~/.claude/CLAUDE.md`, `~/.config/opencode/AGENTS.md` | `machine sync` |
 | Desktop state | `home/dconf/*.ini`, `home/flatpaks.txt`, `home/gnome-extensions.txt` | captured from the machine | `machine sync` |
 | Dev container | [`chelokot/dev`](https://github.com/chelokot/dev) | daily | Podman Quadlet, a newer image starts in a new container while old ones finish |
 
