@@ -106,8 +106,10 @@ Still do not assign, tag, or request reviewers unless specifically asked.
 This covers everything you write that people read under my name: MR/PR and issue comments, review notes, replies to Devin and other bots, emails, Slack messages, Notion and ticket comments, replies in shared docs. Commit messages, MR/PR titles and descriptions follow their own rules above. Your replies to me are not covered: no callout there.
 
 Start with an attribution callout, then a blank line, then the text:
+```markdown
 > [!NOTE]
 > 🤖 **Written by {exact model name}, {my involvement}**
+```
 Name the model you actually are (e.g. Claude Opus 5.5, GPT-6.2 Sol). Describe my involvement as precisely as it really was, for example "not reviewed by {owner}" (autonomous review, bot replies), "idea approved by {owner}", "reviewed by {owner}" (I read and approved the exact final text), "co-written with {owner}", where {owner} is my name. These are examples, not a closed list: pick the wording that is true. No callout when I wrote or dictated the text myself or substantially rewrote your draft. Where Markdown callouts do not render (email, Slack), put the same sentence as the first line.
 
 The label is not a discount on quality. Spend your effort so readers spend less of theirs: put first what the reader needs to know, decide or do, group the information by what it is for, and keep it dense yet easy to read. Bring insight the reader does not already have, concrete evidence (numbers, links, file:line), and nothing else: no filler, no restating what the reader knows, no boilerplate hedging or politeness, no em dashes. Write with respect and care for the person reading, in the language of the thread.
