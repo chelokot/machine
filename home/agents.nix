@@ -1,15 +1,46 @@
 { lib, ... }:
 let
-  targets = [
-    ".codex/AGENTS.md"
-    ".claude/CLAUDE.md"
-    ".config/opencode/AGENTS.md"
+  header = ./agents/header.md;
+  shareable = ./agents/AGENTS.md;
+  environment = "$HOME/.local/share/agents-private/ENVIRONMENT.md";
+  work = "$HOME/.local/share/agents-private/AGENTS.md";
+  antigravityRuleLimit = 24000;
+  full = [
+    header
+    shareable
+    environment
+    work
   ];
+  targets = {
+    ".codex/AGENTS.md" = full;
+    ".claude/CLAUDE.md" = full;
+    ".config/opencode/AGENTS.md" = full;
+    ".gemini/GEMINI.md" = [
+      header
+      shareable
+    ];
+    ".gemini/AGENTS.md" = [
+      environment
+      work
+    ];
+  };
 in
 {
+  assertions = [
+    {
+      assertion =
+        lib.stringLength (builtins.readFile header + builtins.readFile shareable) <= antigravityRuleLimit;
+      message = "home/agents/header.md and home/agents/AGENTS.md together exceed Antigravity's ${toString antigravityRuleLimit}-byte rule file limit";
+    }
+  ];
+
   home.activation.agents = lib.hm.dag.entryAfter [ "writeBoundary" ] (
-    lib.concatMapStrings (target: ''
-      run sh -c 'mkdir -p "$(dirname "$5")" && cat "$1" "$2" "$3" "$4" > "$5.new" && chmod 444 "$5.new" && mv -f "$5.new" "$5"' _ ${./agents/header.md} ${./agents/AGENTS.md} "$HOME/.local/share/agents-private/ENVIRONMENT.md" "$HOME/.local/share/agents-private/AGENTS.md" "$HOME/${target}"
-    '') targets
+    lib.concatStrings (
+      lib.mapAttrsToList (target: sources: ''
+        run sh -c 'target="$1"; shift; mkdir -p "$(dirname "$target")" && cat "$@" > "$target.new" && chmod 444 "$target.new" && mv -f "$target.new" "$target"' _ "$HOME/${target}" ${
+          lib.concatMapStringsSep " " (source: ''"${source}"'') sources
+        }
+      '') targets
+    )
   );
 }
