@@ -9,6 +9,7 @@ use anyhow::{Context, Result, bail};
 pub enum Repo {
     Dev,
     Machine,
+    Agents,
 }
 
 impl Repo {
@@ -16,6 +17,7 @@ impl Repo {
         match self {
             Repo::Dev => "chelokot/dev",
             Repo::Machine => "chelokot/machine",
+            Repo::Agents => "chelokot/agents-private",
         }
     }
 
@@ -23,6 +25,7 @@ impl Repo {
         let (checkout_variable, remote_variable, directory) = match self {
             Repo::Dev => ("MACHINE_DEV_REPO", "MACHINE_DEV_REMOTE", "dev"),
             Repo::Machine => ("MACHINE_REPO", "MACHINE_REMOTE", "machine"),
+            Repo::Agents => ("MACHINE_AGENTS_REPO", "MACHINE_AGENTS_REMOTE", "agents-private"),
         };
         Target {
             checkout: env::var_os(checkout_variable).map_or_else(|| home.join(".local/share").join(directory), PathBuf::from),

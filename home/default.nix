@@ -15,6 +15,7 @@
     ./sync.nix
     ./taildrop.nix
     ./tools.nix
+    ./agents.nix
   ];
 
   home = {
