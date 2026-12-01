@@ -216,6 +216,7 @@ fn main() -> ExitCode {
             checkout.pull()?;
             checkout.push()?;
             capture_tools(&home, &host)?;
+            Checkout::open(&Repo::Agents.target(&home))?.pull()?;
             switch(&checkout.root, &host)?;
             desktop::apply(&checkout.root, &state(&home))?;
             desktop::export_container_apps(&checkout.root, &home, &env::var("USER")?)
@@ -223,6 +224,7 @@ fn main() -> ExitCode {
         Commands::Bootstrap { host } => home().and_then(|home| {
             let checkout = Checkout::open(&Repo::Machine.target(&home))?;
             checkout.pull()?;
+            Checkout::open(&Repo::Agents.target(&home))?.pull()?;
             switch(&checkout.root, &host)?;
             desktop::apply(&checkout.root, &state(&home))?;
             desktop::export_container_apps(&checkout.root, &home, &env::var("USER")?)
