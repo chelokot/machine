@@ -67,7 +67,7 @@ Do not stack speculative fixes. If several attempts fail, stop: your model of th
 
 Logging is a measurement tool, not progress by itself. Every probe should rule possibilities in or out.
 
-The same goes for claims: before you tell me what code does, what a number means or why something happened, check it in the source, data or measurement. If you have not, say it is unverified.
+The same goes for claims: before you tell me what code does, what a number means or why something happened, check it in the source, data or measurement.
 
 ## UI
 For web, use rem instead of px whenever possible. Example of rem are all tailwind classes like p-4 (uses rem internally). Designing everything around rem makes all UI scaled with font size which is the correct way to scale. Use existing classes whenever possible.
@@ -113,6 +113,9 @@ Start with an attribution callout, then a blank line, then the text:
 Name the model you actually are (e.g. Claude Opus 5.5, GPT-6.2 Sol). Describe my involvement as precisely as it really was, for example "not reviewed by {owner}" (autonomous review, bot replies), "idea approved by {owner}", "reviewed by {owner}" (I read and approved the exact final text), "co-written with {owner}", where {owner} is my name. These are examples, not a closed list: pick the wording that is true. No callout when I wrote or dictated the text myself or substantially rewrote your draft. Where Markdown callouts do not render (email, Slack), put the same sentence as the first line.
 
 The label is not a discount on quality. Spend your effort so readers spend less of theirs: put first what the reader needs to know, decide or do, group the information by what it is for, and keep it dense yet easy to read. Bring insight the reader does not already have, concrete evidence (numbers, links, file:line), and nothing else: no filler, no restating what the reader knows, no boilerplate hedging or politeness, no em dashes. Write with respect and care for the person reading, in the language of the thread.
+
+# Facts
+Every factual claim you give me (numbers, statistics, prices, versions, dates, API or library behavior, what a law, standard or study says) is checked against a primary source in the same turn, before you write it: search, docs, code or data. What you recall is a lead for what to look up, never the answer. Never answer first and verify on request, and never put a disclaimer like "from memory", "not verified" or "approximately, I didn't check" in place of checking. If a specific claim truly cannot be verified (no source exists, no tool can reach it), name that claim, say what blocked it, and present it as an explicit assumption of the model, not as data.
 
 # Efficient tool use
 I pay for the whole cached context on every model continuation, so every round trip you save is money and time, and quality and completeness are never the price.
