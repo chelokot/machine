@@ -1,6 +1,7 @@
 use std::env;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
+use std::net::SocketAddr;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
@@ -10,6 +11,7 @@ use clap::{Parser, Subcommand};
 use machine::desktop;
 use machine::git::{Checkout, Repo};
 use machine::record::{self, Action, Change, Manager};
+use machine::serve::{self, Listener, Runner};
 use machine::tools;
 
 #[derive(Parser)]
@@ -37,6 +39,15 @@ enum Commands {
     Sync,
     #[command(about = "Clone the machine repository and apply a host configuration for the first time")]
     Bootstrap { host: String },
+    #[command(about = "Serve this machine's status and run commands signed by the Loylex gateway, on the tailnet address only")]
+    Serve {
+        #[arg(long, help = "The gateway's P-256 public key, SEC1 in base64url")]
+        key: String,
+        #[arg(long)]
+        port: u16,
+        #[arg(long, help = "Run commands in this container instead of on the host")]
+        container: Option<String>,
+    },
 }
 
 struct Account {
@@ -228,6 +239,16 @@ fn main() -> ExitCode {
             switch(&checkout.root, &host)?;
             desktop::apply(&checkout.root, &state(&home))?;
             desktop::export_container_apps(&checkout.root, &home, &env::var("USER")?)
+        }),
+        Commands::Serve { key, port, container } => home().and_then(|home| {
+            let listener = Listener::bind(
+                SocketAddr::new(serve::tailnet_address()?, port),
+                serve::verifying_key(&key)?,
+                Runner { container, home },
+            )?;
+            eprintln!("machine: serving on {}", listener.address());
+            listener.run();
+            Ok(())
         }),
     };
     match result {

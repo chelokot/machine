@@ -12,6 +12,7 @@
     ./desktop.nix
     ./container.nix
     ./anthropic-proxy.nix
+    ./loylex.nix
     ./sync.nix
     ./taildrop.nix
     ./tools.nix
