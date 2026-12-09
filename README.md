@@ -56,6 +56,8 @@ nix run github:chelokot/machine -- bootstrap laptop # or server
 | `systemctl --user start glab-token` | Logs `glab` in to GitLab with a 30-day token minted over SSH and revokes the previous one; runs weekly |
 | `systemctl --user start aws-sso-login` | Logs the AWS CLI in to the `orn` SSO session in a headless browser with the username, password and TOTP seed stored in the keyring under `service aws-sso-login`; runs every six hours on the laptop, a failed attempt leaves `~/.local/state/aws-sso-login/failure.png` |
 
+`machine serve`, the `loylex` user service, lets [Loylex](https://github.com/chelokot/Loylex) read this machine's state and run commands the operator approved in Telegram. It listens on port 7477 of the tailnet address only, runs commands in `dev` and accepts nothing that is not signed with the key of the Loylex gateway, whose public half is in `home/loylex.nix`: `POST /status` returns CPU, GPU, memory, disks, batteries, top processes and the `dev` container, `POST /run` runs one `bash -lc` command under a timeout and returns its exit code and the last 64 KiB of output.
+
 Recording failures are logged to `~/.local/state/machine/record.log`; `MACHINE_RECORD=0` skips recording for one command.
 
 ## Verifying artifacts
