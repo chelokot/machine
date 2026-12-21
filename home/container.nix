@@ -40,6 +40,7 @@ in
           UserNS = "keep-id";
           SecurityLabelDisable = true;
           Network = "host";
+          Timezone = "local";
           PodmanArgs = [
             "--ipc=host"
             "--pid=host"
