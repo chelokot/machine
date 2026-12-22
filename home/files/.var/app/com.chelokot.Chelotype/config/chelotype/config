@@ -2,3 +2,4 @@ first_launch_preferences_shown=true
 smooth_scrolling=on
 startup_launch_target=toolbox:dev
 cursor_blink_animation=smooth
+cursor_width_ratio=0.27
