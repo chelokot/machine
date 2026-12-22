@@ -5,6 +5,8 @@ use std::net::SocketAddr;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
+use std::thread;
+use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand};
@@ -13,6 +15,11 @@ use machine::git::{Checkout, Repo};
 use machine::record::{self, Action, Change, Manager};
 use machine::serve::{self, Listener, Runner};
 use machine::tools;
+use machine::usage::view::{self, Period, View};
+use machine::usage::web::Dashboard;
+use machine::usage::{self, observe, titles};
+
+const DASHBOARD_RETRY: Duration = Duration::from_secs(30);
 
 #[derive(Parser)]
 #[command(version, about = "Declarative, self-recording Fedora Silverblue workstation")]
@@ -47,6 +54,20 @@ enum Commands {
         port: u16,
         #[arg(long, help = "Run commands in this container instead of on the host")]
         container: Option<String>,
+    },
+    #[command(about = "Record what memory, CPU and GPU are spent on and serve the dashboard on the tailnet address")]
+    Observe {
+        #[arg(long)]
+        port: u16,
+        #[arg(long, help = "Another observed machine whose dashboard this one can show")]
+        peer: Vec<String>,
+    },
+    #[command(about = "Summarize recorded memory, CPU and GPU usage by project, chat and program")]
+    Usage {
+        #[arg(long, default_value_t = 24)]
+        hours: i64,
+        #[arg(long)]
+        json: bool,
     },
 }
 
@@ -207,6 +228,45 @@ fn host(home: &Path) -> Result<String> {
         .to_owned())
 }
 
+fn hostname() -> Result<String> {
+    Ok(fs::read_to_string("/proc/sys/kernel/hostname")?.trim().to_owned())
+}
+
+fn observe(home: PathBuf, port: u16, peers: Vec<String>) -> Result<()> {
+    let database = state(&home).join("usage.sqlite");
+    fs::create_dir_all(state(&home))?;
+    let machine = hostname()?;
+    let dashboard = Dashboard {
+        peers: peers.into_iter().filter(|peer| *peer != machine).collect(),
+        machine,
+        home: home.clone(),
+        database: database.clone(),
+        port,
+    };
+    thread::spawn(move || {
+        let address = loop {
+            match serve::tailnet_address() {
+                Ok(address) => break address,
+                Err(error) => eprintln!("machine: no dashboard yet: {error:#}"),
+            }
+            thread::sleep(DASHBOARD_RETRY);
+        };
+        if let Err(error) = dashboard.listen(SocketAddr::new(address, port)) {
+            eprintln!("machine: {error:#}");
+        }
+    });
+    observe::run(Path::new("/"), home, &database)
+}
+
+fn usage(home: &Path, hours: i64, json: bool) -> Result<()> {
+    let to = usage::now();
+    let connection = view::open(&state(home).join("usage.sqlite"))?;
+    let period = Period { from: to - hours * 3600, to };
+    let view = View::read(&connection, hostname()?, period, &titles::read(home)?)?;
+    println!("{}", if json { serde_json::to_string(&view)? } else { view.text() });
+    Ok(())
+}
+
 fn main() -> ExitCode {
     let result = match Cli::parse().command {
         Commands::Record { manager, args } => record(manager, &args),
@@ -250,6 +310,8 @@ fn main() -> ExitCode {
             listener.run();
             Ok(())
         }),
+        Commands::Observe { port, peer } => home().and_then(|home| observe(home, port, peer)),
+        Commands::Usage { hours, json } => home().and_then(|home| usage(&home, hours, json)),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,

@@ -17,6 +17,7 @@
     ./taildrop.nix
     ./tools.nix
     ./agents.nix
+    ./usage.nix
   ];
 
   home = {

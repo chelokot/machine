@@ -53,10 +53,13 @@ nix run github:chelokot/machine -- bootstrap laptop # or server
 | `machine capture` | Commits current GNOME settings, app config files, extensions, flatpaks and home-installed tools |
 | `machine status` | Lists programs in `$HOME` (`PATH` directories, `~/.local/opt`, `pip --user`) that no repository declares |
 | `machine sync` | Capture, pull, push, `home-manager switch`, install missing flatpaks and extensions |
+| `machine usage --hours 24` | Memory needed, time stalled on memory, CPU and disk, and the projects, chats and programs behind it |
 | `systemctl --user start glab-token` | Logs `glab` in to GitLab with a 30-day token minted over SSH and revokes the previous one; runs weekly |
 | `systemctl --user start aws-sso-login` | Logs the AWS CLI in to the `orn` SSO session in a headless browser with the username, password and TOTP seed stored in the keyring under `service aws-sso-login`; runs every six hours on the laptop, a failed attempt leaves `~/.local/state/aws-sso-login/failure.png` |
 
 `machine serve`, the `loylex` user service, lets [Loylex](https://github.com/chelokot/Loylex) read this machine's state and run commands the operator approved in Telegram. It listens on port 7477 of the tailnet address only, runs commands in `dev` and accepts nothing that is not signed with the key of the Loylex gateway, whose public half is `home/loylex-gateway.pub`: `POST /status` returns CPU, GPU, memory, disks, batteries, top processes and the `dev` container, `POST /run` runs one `bash -lc` command under a timeout and returns its exit code and the last 64 KiB of output.
+
+`machine observe`, the `machine-usage` user service, answers whether a machine is short of memory and because of what. Every 5 seconds it reads `/proc` and assigns each process to the repository it works in, the T3 Code chat that started it (`T3CODE_THREAD_ID`, else the worktree in its path; both are inherited from the parent process) and its program; memory is resident plus swapped, and CPU time includes children too short-lived to be seen. Per-minute rows are kept for 14 days, then folded into hourly rows with the same totals and peaks, in `~/.local/state/machine/usage.sqlite`. Processes killed by the kernel are recorded with their project and chat. The dashboard is on port 7478 of the tailnet address and shows every observed machine.
 
 Recording failures are logged to `~/.local/state/machine/record.log`; `MACHINE_RECORD=0` skips recording for one command.
 

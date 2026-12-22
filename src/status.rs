@@ -110,25 +110,25 @@ struct Ticks {
     processes: BTreeMap<u32, (String, u64, u64)>,
 }
 
-fn read(path: &Path) -> Result<String> {
+pub(crate) fn read(path: &Path) -> Result<String> {
     fs::read_to_string(path).with_context(|| format!("cannot read {}", path.display()))
 }
 
-fn read_number<T: std::str::FromStr>(path: &Path) -> Option<T> {
+pub(crate) fn read_number<T: std::str::FromStr>(path: &Path) -> Option<T> {
     fs::read_to_string(path).ok()?.trim().parse().ok()
 }
 
-fn field<'a>(text: &'a str, key: &str, separator: char) -> Option<&'a str> {
+pub(crate) fn field<'a>(text: &'a str, key: &str, separator: char) -> Option<&'a str> {
     text.lines()
         .find_map(|line| line.split_once(separator).filter(|(name, _)| name.trim() == key).map(|(_, value)| value.trim()))
 }
 
-fn kilobytes(meminfo: &str, key: &str) -> Result<u64> {
+pub(crate) fn kilobytes(meminfo: &str, key: &str) -> Result<u64> {
     let value = field(meminfo, key, ':').with_context(|| format!("{key} is missing from meminfo"))?;
     Ok(value.trim_end_matches(" kB").parse::<u64>()? * 1024)
 }
 
-fn entries(directory: &Path) -> Vec<PathBuf> {
+pub(crate) fn entries(directory: &Path) -> Vec<PathBuf> {
     let mut paths: Vec<PathBuf> = fs::read_dir(directory)
         .map(|entries| entries.filter_map(|entry| entry.ok().map(|entry| entry.path())).collect())
         .unwrap_or_default();
@@ -224,7 +224,7 @@ fn top(processes: &[Process], key: impl Fn(&Process) -> f64) -> Vec<Process> {
     sorted
 }
 
-fn unescape_mount(path: &str) -> String {
+pub(crate) fn unescape_mount(path: &str) -> String {
     let mut result = Vec::new();
     let bytes = path.as_bytes();
     let mut index = 0;

@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Machine usage</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --page: light-dark(#f6f6f5, #111111);
+  --surface: light-dark(#ffffff, #191919);
+  --line: light-dark(#e6e6e4, #2c2c2c);
+  --ink: light-dark(#191919, #efefef);
+  --muted: light-dark(#666666, #9c9c9c);
+  --rest: light-dark(#c9c9c6, #4a4a4a);
+  --critical: #dc3c3d;
+  --series-1: light-dark(#257de0, #338ced);
+  --series-2: light-dark(#f47230, #e76624);
+  --series-3: light-dark(#00b894, #00a888);
+  --series-4: light-dark(#f2a600, #d28e05);
+  --series-5: light-dark(#ee7fac, #e24d8b);
+  --series-6: light-dark(#008a17, #0aac23);
+  --series-7: light-dark(#6a4ce2, #9887ef);
+  --series-8: light-dark(#ec4647, #eb6263);
+}
+* { box-sizing: border-box; }
+body { margin: 0 auto; max-width: 84rem; padding: 1.5rem 1rem 4rem; background: var(--page); color: var(--ink); font: 0.9375rem/1.45 system-ui, sans-serif; }
+h1 { font-size: 1.25rem; margin: 0; }
+h2 { font-size: 1rem; margin: 0 0 0.25rem; }
+section { background: var(--surface); border: 1px solid var(--line); border-radius: 0.75rem; padding: 1rem; margin-top: 1rem; }
+button { font: inherit; color: var(--muted); background: none; border: 1px solid transparent; border-radius: 0.5rem; padding: 0.3rem 0.7rem; cursor: pointer; }
+button[aria-pressed=true] { color: var(--ink); background: var(--surface); border-color: var(--line); }
+.row { display: flex; flex-wrap: wrap; gap: 0.5rem 1.25rem; align-items: center; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 1rem; }
+.tile b { display: block; font-size: 1.625rem; font-weight: 600; line-height: 1.25; }
+.muted, .tile span { color: var(--muted); }
+.key { display: inline-flex; align-items: center; gap: 0.4rem; color: var(--muted); font-size: 0.8125rem; }
+.key i { width: 0.75rem; height: 0.75rem; border-radius: 0.2rem; }
+.key i.stroke { height: 0.15rem; }
+.plot { position: relative; margin-top: 0.75rem; }
+svg { display: block; width: 100%; overflow: visible; }
+svg text { fill: var(--muted); font-size: 0.75rem; }
+#tip { position: fixed; pointer-events: none; background: var(--surface); border: 1px solid var(--line); border-radius: 0.5rem; padding: 0.6rem 0.75rem; font-size: 0.8125rem; box-shadow: 0 0.25rem 1rem #0003; min-width: 14rem; }
+#tip div { display: flex; align-items: center; gap: 0.5rem; }
+#tip b { margin-left: auto; padding-left: 1rem; font-variant-numeric: tabular-nums; }
+#tip i { width: 0.75rem; height: 0.15rem; flex: none; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+th { text-align: right; font-weight: 500; color: var(--muted); font-size: 0.8125rem; }
+td { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+th, td { padding: 0.4rem 0.5rem; border-bottom: 1px solid var(--line); }
+th:first-child, td:first-child { text-align: left; padding-left: 0; white-space: normal; overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+<div class="row" style="justify-content: space-between">
+  <h1>Machine usage</h1>
+  <div class="row"><span id="ranges"></span><span id="machines"></span></div>
+</div>
+<p id="error" role="alert" style="color: var(--critical)" hidden></p>
+<main id="main" hidden>
+  <section class="tiles" id="tiles"></section>
+  <section><h2>Memory needed, GiB</h2><div class="muted">Resident and swapped memory of every project or app. Above the dashed line it does not fit in RAM.</div>
+    <div class="row" id="memory-keys" style="margin-top: 0.5rem"></div><div class="plot" id="memory"></div></section>
+  <section><h2>Work standing still, % of time</h2><div class="muted">Share of time at least one task was waiting for memory, a CPU core or the disk.</div>
+    <div class="row" id="stall-keys" style="margin-top: 0.5rem"></div><div class="plot" id="stall"></div></section>
+  <section id="kills-card"><h2>Killed when memory ran out</h2><div class="scroll"><table id="kills"></table></div></section>
+  <section><div class="row" id="tabs"></div><div class="scroll"><table id="ranking"></table></div></section>
+</main>
+<div id="tip" hidden></div>
+<script type="module">
+const GIB = 2 ** 30
+const RANGES = { '6 h': 21600, '24 h': 86400, '7 d': 604800, '30 d': 2592000, '1 y': 31536000 }
+const TABS = { 'Projects and apps': 'projects', 'Chats': 'chats', 'Programs': 'programs' }
+const state = { range: '24 h', machine: null, tab: 'Chats', view: null }
+const colors = new Map()
+const $ = id => document.getElementById(id)
+
+function element(tag, attributes = {}, ...children) {
+  const node = tag.startsWith('svg:') ? document.createElementNS('http://www.w3.org/2000/svg', tag.slice(4)) : document.createElement(tag)
+  for (const [name, value] of Object.entries(attributes)) {
+    if (name.startsWith('on')) node.addEventListener(name.slice(2), value)
+    else node.setAttribute(name, value)
+  }
+  node.append(...children)
+  return node
+}
+
+function choices(container, names, selected, choose) {
+  container.replaceChildren(...names.map(name => element('button', { 'aria-pressed': name === selected, onclick: () => choose(name) }, name)))
+}
+
+const gib = bytes => (bytes / GIB).toFixed(bytes < 10 * GIB ? 1 : 0)
+const duration = seconds => seconds < 3600 ? `${Math.round(seconds / 60)} min` : `${(seconds / 3600).toFixed(1)} h`
+const share = (seconds, total) => (100 * seconds / total).toFixed(1) + '%'
+const moment = (time, long) => new Date(time * 1000).toLocaleString([], long
+  ? { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }
+  : RANGES[state.range] > 86400 ? { day: 'numeric', month: 'short' } : { hour: '2-digit', minute: '2-digit' })
+
+function color(name) {
+  if (name === 'other') return 'var(--rest)'
+  if (name === '/tmp in RAM') return 'var(--series-8)'
+  if (!colors.has(name)) {
+    const visible = new Set(state.view.series.map(series => colors.get(series.name)))
+    const free = [1, 2, 3, 4, 5, 6, 7].map(slot => `var(--series-${slot})`).find(slot => !visible.has(slot))
+    colors.set(name, free)
+  }
+  return colors.get(name)
+}
+
+function key(name, fill, stroke) {
+  return element('span', { class: 'key' }, element('i', { class: stroke ? 'stroke' : '', style: `background: ${fill}` }), name)
+}
+
+function plot(container, { height, highest, times, draw, rows }) {
+  const width = container.clientWidth, left = 40, right = 8, top = 12, bottom = 24
+  const first = state.view.from, last = state.view.to
+  const x = time => left + (time - first) / Math.max(1, last - first) * (width - left - right)
+  const y = value => top + (1 - value / highest) * (height - top - bottom)
+  const svg = element('svg:svg', { viewBox: `0 0 ${width} ${height}`, height, role: 'img' })
+  const rough = highest / 4, power = 10 ** Math.floor(Math.log10(rough))
+  const step = [1, 2, 2.5, 5, 10].map(factor => factor * power).find(size => size >= rough)
+  for (let value = 0; value <= highest; value += step) {
+    svg.append(element('svg:line', { x1: left, x2: width - right, y1: y(value), y2: y(value), stroke: 'var(--line)' }),
+      element('svg:text', { x: left - 8, y: y(value) + 4, 'text-anchor': 'end' }, String(+value.toFixed(2))))
+  }
+  const ticks = Math.max(2, Math.floor(width / 130))
+  for (let index = 0; index <= ticks; index++) {
+    const time = first + (last - first) * index / ticks
+    svg.append(element('svg:text', { x: x(time), y: height - 4, 'text-anchor': index === 0 ? 'start' : index === ticks ? 'end' : 'middle' }, moment(time)))
+  }
+  draw(svg, x, y)
+  const hair = element('svg:line', { y1: top, y2: height - bottom, stroke: 'var(--muted)', visibility: 'hidden' })
+  svg.append(hair)
+  svg.addEventListener('pointerleave', () => { $('tip').hidden = true; hair.setAttribute('visibility', 'hidden') })
+  svg.addEventListener('pointermove', event => {
+    const time = first + (event.clientX - svg.getBoundingClientRect().left - left) / (width - left - right) * (last - first)
+    const nearest = times.reduce((best, candidate) => Math.abs(candidate - time) < Math.abs(best - time) ? candidate : best)
+    hair.setAttribute('x1', x(nearest)); hair.setAttribute('x2', x(nearest)); hair.setAttribute('visibility', 'visible')
+    const tip = $('tip')
+    tip.replaceChildren(element('div', { class: 'muted' }, moment(nearest, true)),
+      ...rows(nearest).map(([name, fill, value]) => element('div', {}, element('i', { style: `background: ${fill}` }), element('span', { class: 'muted' }, name), element('b', {}, value))))
+    tip.hidden = false
+    tip.style.left = Math.min(event.clientX + 16, innerWidth - tip.offsetWidth - 8) + 'px'
+    tip.style.top = Math.min(event.clientY + 16, innerHeight - tip.offsetHeight - 8) + 'px'
+  })
+  container.replaceChildren(svg)
+}
+
+function runs(points) {
+  const result = []
+  for (const point of points) {
+    const run = result.at(-1)
+    if (run && point.time - run.at(-1).time <= 2 * state.view.bucket) run.push(point)
+    else result.push([point])
+  }
+  return result
+}
+
+function line(points, x, y, value) {
+  return runs(points).map(run => 'M' + (run.length === 1 ? [run[0], run[0]] : run).map(point => `${x(point.time)},${y(value(point))}`).join('L')).join('')
+}
+
+function drawMemory() {
+  const { timeline, series, summary } = state.view
+  const layers = [...series.filter(one => one.name !== 'other').map(one => ({ name: one.name, at: point => one.memory[point.time] ?? 0 })),
+    { name: '/tmp in RAM', at: point => point.tmpfs },
+    ...series.filter(one => one.name === 'other').map(one => ({ name: one.name, at: point => one.memory[point.time] ?? 0 }))]
+  $('memory-keys').replaceChildren(...layers.map(layer => key(layer.name, color(layer.name))), key('needed in total', 'var(--ink)', true))
+  const byTime = new Map(timeline.map(point => [point.time, point]))
+  const stacked = point => layers.reduce((sum, layer) => sum + layer.at(point), 0)
+  const highest = 1.08 * Math.max(summary.memoryTotal, ...timeline.map(point => Math.max(point.demandMax, stacked(point)))) / GIB
+  plot($('memory'), {
+    height: 340, highest, times: timeline.map(point => point.time),
+    draw(svg, x, y) {
+      const below = new Map(timeline.map(point => [point.time, 0]))
+      for (const layer of layers) {
+        const shapes = runs(timeline).map(run => {
+          const lower = run.map(point => `${x(point.time)},${y(below.get(point.time) / GIB)}`).reverse()
+          const upper = run.map(point => {
+            below.set(point.time, below.get(point.time) + layer.at(point))
+            return `${x(point.time)},${y(below.get(point.time) / GIB)}`
+          })
+          return `M${upper.join('L')}L${lower.join('L')}Z`
+        })
+        svg.append(element('svg:path', { d: shapes.join(''), fill: color(layer.name), stroke: 'var(--surface)', 'stroke-width': 1 }))
+      }
+      svg.append(element('svg:path', { d: line(timeline, x, y, point => point.demandMean / GIB), fill: 'none', stroke: 'var(--ink)', 'stroke-width': 2 }))
+      const limit = y(summary.memoryTotal / GIB)
+      svg.append(element('svg:line', { x1: x(state.view.from), x2: x(state.view.to), y1: limit, y2: limit, stroke: 'var(--ink)', 'stroke-dasharray': '6 4' }),
+        element('svg:text', { x: x(state.view.from) + 6, y: limit - 6, style: 'fill: var(--ink)' }, `${gib(summary.memoryTotal)} GiB RAM`))
+      for (const kill of state.view.kills) svg.append(element('svg:path', { d: `M${x(kill.time) - 5},2h10l-5,9Z`, fill: 'var(--critical)' }))
+    },
+    rows(time) {
+      const point = byTime.get(time)
+      return [['needed in total', 'var(--ink)', gib(point.demandMean) + ' GiB'],
+        ...layers.map(layer => [layer.name, color(layer.name), gib(layer.at(point)) + ' GiB'])]
+    },
+  })
+}
+
+function drawStall() {
+  const { timeline } = state.view
+  const lines = [['CPU', 'var(--series-1)', 'cpuStallPercent'], ['memory', 'var(--series-2)', 'memoryStallPercent'], ['disk', 'var(--series-3)', 'ioStallPercent']]
+  $('stall-keys').replaceChildren(...lines.map(([name, stroke]) => key(name, stroke, true)))
+  const byTime = new Map(timeline.map(point => [point.time, point]))
+  plot($('stall'), {
+    height: 200, highest: Math.max(1, 1.08 * Math.max(...timeline.flatMap(point => lines.map(([, , field]) => point[field])))), times: timeline.map(point => point.time),
+    draw(svg, x, y) {
+      for (const [, stroke, field] of lines) svg.append(element('svg:path', { d: line(timeline, x, y, point => point[field]), fill: 'none', stroke, 'stroke-width': 2 }))
+    },
+    rows: time => lines.map(([name, stroke, field]) => [name, stroke, byTime.get(time)[field].toFixed(1) + '%']),
+  })
+}
+
+function tile(value, label, detail) {
+  return element('div', { class: 'tile' }, element('span', {}, label), element('b', {}, value), element('span', {}, detail))
+}
+
+function drawTiles() {
+  const { summary } = state.view
+  const next = summary.over.map(over => `over ${over.gibibytes}: ${(100 * over.share).toFixed(1)}%`).join(', ')
+  $('tiles').replaceChildren(
+    tile(gib(summary.demandP95) + ' GiB', 'Memory needed, 95% of the time under', `median ${gib(summary.demandMedian)}, highest ${gib(summary.demandMax)}`),
+    tile(gib(summary.memoryTotal) + ' GiB', 'RAM installed', `share of time ${next} GiB`),
+    tile(share(summary.memoryStallSeconds, summary.seconds), 'Time stalled on memory', `CPU ${share(summary.cpuStallSeconds, summary.seconds)}, disk ${share(summary.ioStallSeconds, summary.seconds)}`),
+    tile(String(summary.oomKills), 'Processes killed by OOM', `${duration(summary.seconds)} recorded`))
+}
+
+function table(node, heads, rows) {
+  node.replaceChildren(element('thead', {}, element('tr', {}, ...heads.map(head => element('th', {}, head)))),
+    element('tbody', {}, ...rows.map(row => element('tr', {}, ...row.map(cell => element('td', {}, ...[cell].flat()))))))
+}
+
+function drawTables() {
+  const { kills } = state.view
+  $('kills-card').hidden = kills.length === 0
+  table($('kills'), ['Process', 'Project', 'Chat', 'Memory, GiB', 'When'],
+    kills.map(kill => [kill.program, kill.project ?? '', kill.title ?? kill.chat ?? '', gib(kill.resident), moment(kill.time, true)]))
+  choices($('tabs'), Object.keys(TABS), state.tab, tab => { state.tab = tab; drawTables() })
+  table($('ranking'), [state.tab, 'Mean, GiB', 'Peak, GiB', 'CPU time', 'Active'],
+    state.view[TABS[state.tab]].map(row => [
+      state.tab === 'Chats' ? [row.title ?? row.name, element('div', { class: 'muted' }, row.project ?? '')] : row.name,
+      gib(row.memoryMean), gib(row.memoryMax), duration(3600 * row.cpuHours), duration(row.activeSeconds)]))
+}
+
+function draw() {
+  $('main').hidden = false
+  drawTiles(); drawMemory(); drawStall(); drawTables()
+}
+
+async function load() {
+  const { machine, range } = state
+  choices($('ranges'), Object.keys(RANGES), range, name => { state.range = name; load() })
+  choices($('machines'), state.machines, machine, name => { state.machine = name; load() })
+  const response = await fetch(`/usage?machine=${machine}&seconds=${RANGES[range]}`)
+  const answer = await response.json()
+  if (machine !== state.machine || range !== state.range) return
+  $('error').hidden = response.ok
+  $('error').textContent = response.ok ? '' : answer.error
+  if (!response.ok) { $('main').hidden = true; return }
+  if (state.view?.machine !== answer.machine) colors.clear()
+  state.view = { ...answer, from: answer.timeline[0].time }
+  draw()
+}
+
+addEventListener('resize', () => { if (state.view) draw() })
+state.machines = await (await fetch('/machines')).json()
+state.machine = state.machines[0]
+await load()
+setInterval(load, 60000)
+</script>
+</body>
+</html>
