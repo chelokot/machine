@@ -41,6 +41,7 @@ in
           SecurityLabelDisable = true;
           Network = "host";
           Timezone = "local";
+          PidsLimit = 8192;
           PodmanArgs = [
             "--ipc=host"
             "--pid=host"
