@@ -18,6 +18,8 @@
     ./tools.nix
     ./agents.nix
     ./usage.nix
+    ./queue.nix
+    ./gpu.nix
   ];
 
   home = {

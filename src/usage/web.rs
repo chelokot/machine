@@ -10,6 +10,8 @@ use anyhow::{Context, Result, anyhow, bail};
 use serde_json::json;
 use tiny_http::{Header, Request, Response, Server};
 
+use crate::queue::server::Queue;
+
 use super::view::{self, Period, View};
 use super::{now, titles};
 
@@ -22,12 +24,13 @@ pub struct Dashboard {
     pub database: PathBuf,
     pub port: u16,
     pub peers: Vec<String>,
+    pub queue: Arc<Queue>,
 }
 
-fn ask(peer: &str, port: u16, path: &str) -> Result<String> {
+pub fn ask(peer: &str, port: u16, path: &str, timeout: Duration) -> Result<String> {
     let address = (peer, port).to_socket_addrs()?.next().with_context(|| format!("{peer} has no address"))?;
-    let mut stream = TcpStream::connect_timeout(&address, PEER_TIMEOUT).with_context(|| format!("{peer} is not reachable"))?;
-    stream.set_read_timeout(Some(PEER_TIMEOUT))?;
+    let mut stream = TcpStream::connect_timeout(&address, timeout).with_context(|| format!("{peer} is not reachable"))?;
+    stream.set_read_timeout(Some(timeout))?;
     write!(stream, "GET {path} HTTP/1.0\r\nHost: {peer}\r\nConnection: close\r\n\r\n")?;
     let mut response = String::new();
     stream.read_to_string(&mut response)?;
@@ -50,7 +53,7 @@ impl Dashboard {
                 .iter()
                 .find(|peer| *peer == machine)
                 .with_context(|| format!("{machine} is not a known machine"))?;
-            let mut view: View = serde_json::from_str(&ask(peer, self.port, &format!("/usage?seconds={seconds}&to={to}"))?)?;
+            let mut view: View = serde_json::from_str(&ask(peer, self.port, &format!("/usage?seconds={seconds}&to={to}"), PEER_TIMEOUT)?)?;
             view.fill_titles(&titles);
             return Ok(view);
         }
@@ -70,6 +73,10 @@ impl Dashboard {
             "/usage" => match self.view(&query) {
                 Ok(view) => (200, "application/json", serde_json::to_string(&view).expect("a view serializes")),
                 Err(error) => (500, "application/json", json!({"error": format!("{error:#}")}).to_string()),
+            },
+            "/brief" => match self.queue.brief() {
+                Ok(brief) => (200, "text/plain; charset=utf-8", brief),
+                Err(error) => (500, "text/plain; charset=utf-8", format!("{error:#}")),
             },
             _ => (404, "application/json", json!({"error": "not found"}).to_string()),
         };

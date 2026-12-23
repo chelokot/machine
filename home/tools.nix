@@ -50,7 +50,7 @@ in
   home.file =
     lib.mapAttrs' (name: source: lib.nameValuePair ".local/opt/${name}" { inherit source; }) opt
     // {
-      ".local/bin/blender".source = local "blender-4.2.14-linux-x64/blender";
+      ".local/bin/blender".source = config.lib.gpu.withHip (local "blender-4.2.14-linux-x64/blender");
       ".local/bin/godot".source = local "godot-4.7.2/Godot_v4.7.2-stable_linux.x86_64";
     };
 

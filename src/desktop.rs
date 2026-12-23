@@ -115,6 +115,10 @@ pub fn capture_files(declared: &Path, local: &Path) -> Result<()> {
     Ok(())
 }
 
+fn shell_is_running() -> bool {
+    run("busctl", &["--user", "status", "org.gnome.Shell"]).is_ok()
+}
+
 pub fn capture(root: &Path, home: &Path, state: &Path) -> Result<()> {
     capture_files(&root.join(FILES), home)?;
     let ignored = Manifest::read(&root.join(IGNORED_KEYS))?.entries().to_vec();
@@ -127,7 +131,9 @@ pub fn capture(root: &Path, home: &Path, state: &Path) -> Result<()> {
         let dump = run("dconf", &["dump", &format!("/{}/", stem.replace('.', "/"))])?;
         fs::write(&path, filter_dump(&dump, &ignored))?;
     }
-    merge(&root.join(EXTENSIONS), &state.join("gnome-extensions.txt"), &local_extensions()?)?;
+    if shell_is_running() {
+        merge(&root.join(EXTENSIONS), &state.join("gnome-extensions.txt"), &local_extensions()?)?;
+    }
     merge(&root.join(FLATPAKS), &state.join("flatpaks.txt"), &local_flatpaks()?)
 }
 
@@ -149,6 +155,10 @@ pub fn apply(root: &Path, state: &Path) -> Result<()> {
     }
     remember(&state.join("flatpaks.txt"), &local_flatpaks()?)?;
 
+    if !shell_is_running() {
+        eprintln!("machine: GNOME Shell is not running, leaving its extensions as they are");
+        return Ok(());
+    }
     let present = lines(&run("gnome-extensions", &["list"])?);
     let version = run("gnome-shell", &["--version"])?;
     let major = version

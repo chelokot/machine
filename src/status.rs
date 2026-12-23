@@ -242,7 +242,7 @@ pub(crate) fn unescape_mount(path: &str) -> String {
     String::from_utf8_lossy(&result).into_owned()
 }
 
-fn disks(root: &Path) -> Result<Vec<Disk>> {
+pub(crate) fn disks(root: &Path) -> Result<Vec<Disk>> {
     let mut disks: Vec<Disk> = Vec::new();
     for line in read(&root.join("proc/mounts"))?.lines() {
         let fields: Vec<&str> = line.split_whitespace().collect();
@@ -314,7 +314,7 @@ fn nvidia() -> BTreeMap<String, NvidiaReading> {
         .collect()
 }
 
-fn gpus(root: &Path) -> Vec<Gpu> {
+pub(crate) fn gpus(root: &Path) -> Vec<Gpu> {
     let mut nvidia_readings = None;
     entries(&root.join("sys/class/drm"))
         .into_iter()
