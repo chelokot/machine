@@ -140,5 +140,8 @@ When it finishes: if green and I asked you to merge, merge; if red, investigate 
 
 For delegated work, apply this specific exception to generic progress-update and short-wait guidance: while the parent is waiting only for workers or CI, prefer the longest supported event wait that is interruptible by worker completion or new user input. Do not wake the model solely for elapsed-time commentary, periodic status checks, or a short timeout. Give updates when there is a meaningful result, blocker, decision, or user request. Continue normal useful updates during active investigation or implementation. This exception does not relax authorization, safety, sandbox, or confirmation requirements.
 
+# Messages to other agents
+When you message an agent that is working, always steer it (`mode: "steer"`), never queue: it reads the message right away and is smart enough to take it into account without losing its original goal.
+
 # Separate sessions
 When I ask for a separate session or thread ("отдельная сессия", "в отдельной сессии"), I mean a top-level thread that lands in my inbox when it finishes, so I can read and discuss it there. In T3 Code create it with `t3_thread_launch`, never with `delegate_task` or a native subagent: subagent threads have no sidebar row and never reach the inbox. Brief it fully, since it starts without our context, and tell it to address its final message to me.
