@@ -79,12 +79,11 @@ impl Dashboard {
         }
     }
 
-    pub fn listen(self, address: SocketAddr) -> Result<()> {
+    pub fn listen(self: Arc<Self>, address: SocketAddr) -> Result<()> {
         let server = Server::http(address).map_err(|error| anyhow!("cannot listen on {address}: {error}"))?;
         eprintln!("machine: usage dashboard on http://{address}");
-        let dashboard = Arc::new(self);
         for request in server.incoming_requests() {
-            let dashboard = Arc::clone(&dashboard);
+            let dashboard = Arc::clone(&self);
             thread::spawn(move || dashboard.respond(request));
         }
         Ok(())

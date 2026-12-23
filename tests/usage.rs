@@ -1,7 +1,12 @@
 use std::collections::HashMap;
 use std::fs;
+use std::io::{Read, Write};
+use std::net::{TcpListener, TcpStream};
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::thread;
+use std::time::Duration;
 
 use machine::usage::kills;
 use machine::usage::observe::{Minute, SMALL_PROGRAMS};
@@ -9,6 +14,7 @@ use machine::usage::process::{Owner, Processes, program};
 use machine::usage::store::{HOUR, KilledProcess, MINUTES_KEPT_SECONDS, Store, SystemMinute, Usage};
 use machine::usage::system::{Counters, Levels};
 use machine::usage::view::{Period, View};
+use machine::usage::web::Dashboard;
 
 const GIBIBYTE: u64 = 1024 * 1024 * 1024;
 
@@ -312,4 +318,32 @@ fn kernel_kill_messages_are_parsed() {
     .unwrap();
     assert_eq!((kill.time, kill.pid, kill.command.as_str()), (1_797_972_642, 3_917_068, "Web Content (1)"));
     assert_eq!(kill.resident_bytes, 9_766_100 * 1024);
+}
+
+#[test]
+fn the_dashboard_can_be_started_again_after_its_port_was_taken() {
+    let directory = tempfile::tempdir().unwrap();
+    let taken = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = taken.local_addr().unwrap();
+    let dashboard = Arc::new(Dashboard {
+        machine: "pc".to_owned(),
+        home: directory.path().to_owned(),
+        database: directory.path().join("usage.sqlite"),
+        port: address.port(),
+        peers: vec!["laptop".to_owned()],
+    });
+    assert!(Arc::clone(&dashboard).listen(address).is_err());
+    drop(taken);
+    thread::spawn(move || dashboard.listen(address));
+
+    let mut stream = (0..100)
+        .find_map(|_| {
+            thread::sleep(Duration::from_millis(20));
+            TcpStream::connect(address).ok()
+        })
+        .unwrap();
+    write!(stream, "GET /machines HTTP/1.0\r\nConnection: close\r\n\r\n").unwrap();
+    let mut response = String::new();
+    stream.read_to_string(&mut response).unwrap();
+    assert!(response.ends_with(r#"["pc","laptop"]"#));
 }

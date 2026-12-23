@@ -5,6 +5,7 @@ use std::net::SocketAddr;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
+use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
@@ -243,16 +244,14 @@ fn observe(home: PathBuf, port: u16, peers: Vec<String>) -> Result<()> {
         database: database.clone(),
         port,
     };
+    let dashboard = Arc::new(dashboard);
     thread::spawn(move || {
-        let address = loop {
-            match serve::tailnet_address() {
-                Ok(address) => break address,
-                Err(error) => eprintln!("machine: no dashboard yet: {error:#}"),
+        loop {
+            let served = serve::tailnet_address().and_then(|address| Arc::clone(&dashboard).listen(SocketAddr::new(address, port)));
+            if let Err(error) = served {
+                eprintln!("machine: no dashboard yet: {error:#}");
             }
             thread::sleep(DASHBOARD_RETRY);
-        };
-        if let Err(error) = dashboard.listen(SocketAddr::new(address, port)) {
-            eprintln!("machine: {error:#}");
         }
     });
     observe::run(Path::new("/"), home, &database)
