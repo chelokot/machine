@@ -5,6 +5,8 @@ use std::process::Command;
 
 use anyhow::{Context, Result, bail};
 
+const LISTS_KEEP_BOTH_SIDES: &str = "*.txt merge=union\n";
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Repo {
     Dev,
@@ -61,6 +63,9 @@ impl Checkout {
             _lock: lock,
         };
         checkout.git(&["config", "credential.https://github.com.helper", "!gh auth git-credential"])?;
+        let information = checkout.root.join(".git/info");
+        fs::create_dir_all(&information)?;
+        fs::write(information.join("attributes"), LISTS_KEEP_BOTH_SIDES)?;
         Ok(checkout)
     }
 
