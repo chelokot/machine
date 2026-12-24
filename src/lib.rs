@@ -1,5 +1,6 @@
 pub mod desktop;
 pub mod git;
+pub mod handoff;
 pub mod queue;
 pub mod record;
 pub mod serve;
