@@ -1,10 +1,11 @@
-{ lib, ... }:
+{ lib, pkgs, ... }:
 let
   header = ./agents/header.md;
   shareable = ./agents/AGENTS.md;
   environment = "$HOME/.local/share/agents-private/ENVIRONMENT.md";
   work = "$HOME/.local/share/agents-private/AGENTS.md";
   antigravityRuleLimit = 24000;
+  claudeTranscriptDays = 365;
   full = [
     header
     shareable
@@ -43,4 +44,8 @@ in
       '') targets
     )
   );
+
+  home.activation.claudeTranscriptRetention = lib.hm.dag.entryAfter [ "queueHooks" ] ''
+    run sh -c '"$1" ".cleanupPeriodDays = $2" "$3" > "$3.new" && chmod --reference="$3" "$3.new" && mv -f "$3.new" "$3"' _ ${lib.getExe pkgs.jq} ${toString claudeTranscriptDays} "$HOME/.claude/settings.json"
+  '';
 }
