@@ -9,7 +9,7 @@ use anyhow::Result;
 use machine::queue::group::Group;
 use machine::queue::guard::{Call, advice, first_time, heavy_in};
 use machine::queue::health::{Gpu, Health, kernel_problems};
-use machine::queue::plan::{Capacity, GIBIBYTE, Need, Obstacle, PATIENCE_SECONDS, Running, Waiting, decide, order};
+use machine::queue::plan::{Capacity, GIBIBYTE, Need, Obstacle, PATIENCE_SECONDS, Running, Waiting, decide, guess_or_seen, order};
 use machine::queue::server::{Host, Queue};
 use machine::queue::words::{kind, parse_bytes};
 use machine::usage::store::Store;
@@ -125,6 +125,32 @@ fn small_commands_pass_a_big_one_only_until_it_has_waited_long_enough() {
 }
 
 #[test]
+fn a_guess_about_gpu_memory_holds_others_back_only_for_a_minute() {
+    let capacity = Capacity {
+        vram_available: 9 * GIBIBYTE,
+        ..idle()
+    };
+    let render = Need {
+        cores: 4.0,
+        memory: GIBIBYTE,
+        vram: 4 * GIBIBYTE,
+    };
+    let after = |ran: i64| {
+        let running = Running {
+            need: Need {
+                vram: guess_or_seen(8 * GIBIBYTE, 0, ran),
+                ..render
+            },
+            memory_used: GIBIBYTE,
+            vram_used: 0,
+        };
+        decide(&capacity, &[running], &[waiting(render, 0)], 1)
+    };
+    assert_eq!(after(5), [Some(Obstacle::Vram)]);
+    assert_eq!(after(60), [None]);
+}
+
+#[test]
 fn heavy_commands_are_found_wherever_agents_put_them() {
     for (script, found) in [
         ("cargo build --release", Some("cargo build")),
@@ -184,6 +210,7 @@ fn commands_are_recognised_by_what_they_do() {
         kind_of(&["bash", "-eo", "pipefail", "-c", "cd web && export A=1; cargo test -p core | tail"]),
         "cargo test"
     );
+    assert_eq!(kind_of(&["bash", "--noprofile", "--norc", "-c", "node boot.mjs"]), "node boot.mjs");
     assert_eq!(kind_of(&["/usr/bin/make"]), "make");
     assert_eq!(parse_bytes("1.5G").unwrap(), 3 << 29);
     assert!(parse_bytes("12").is_err());
@@ -352,6 +379,19 @@ fn the_queue_learns_what_a_command_needs() {
     for run in again {
         assert!(run.wait_with_output().unwrap().status.success());
     }
+}
+
+#[test]
+fn work_done_elsewhere_teaches_nothing_and_is_asked_to_queue_there() {
+    let pc = Pc::new();
+    let ssh = pc.directory.path().join("ssh");
+    std::os::unix::fs::symlink(env!("CARGO_BIN_EXE_machine"), &ssh).unwrap();
+    let remote = ["run", "--", ssh.to_str().unwrap(), "run", "--", "sleep", "2"];
+    assert!(pc.start(&remote).wait().unwrap().success());
+    let again = pc.start(&remote);
+    until(|| pc.brief().contains("running: `ssh run`"));
+    assert!(!pc.brief().contains("usually"));
+    assert!(error(&again.wait_with_output().unwrap()).contains("put `machine run` inside"));
 }
 
 #[test]
