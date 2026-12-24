@@ -82,10 +82,16 @@ fn admitted_commands_never_promise_more_than_the_machine_has() {
         }
         let new_memory: u64 = started.iter().map(|need| need.memory).sum();
         let owed: u64 = running.iter().map(|job| job.need.memory.saturating_sub(job.memory_used)).sum();
-        let cores: f64 = started.iter().chain(running.iter().map(|job| &job.need)).map(|need| need.cores).sum();
+        let on_the_processor = |need: &&Need| need.vram == 0 && need.cores > 0.0;
+        let cores: f64 = started
+            .iter()
+            .filter(on_the_processor)
+            .chain(running.iter().map(|job| &job.need))
+            .map(|need| need.cores)
+            .sum();
         assert!(new_memory == 0 || new_memory + owed <= capacity.memory_available);
         assert!(started.iter().map(|need| need.vram).sum::<u64>() <= capacity.vram_available);
-        assert!(cores <= capacity.cores + 1e-9 || started.iter().all(|need| need.cores == 0.0));
+        assert!(cores <= capacity.cores + 1e-9 || !started.iter().any(|need| on_the_processor(&need)));
     }
 }
 
@@ -99,7 +105,10 @@ fn a_patient_command_starts_once_nothing_else_runs_however_big_it_is() {
             ..idle()
         };
         let queue: Vec<Waiting> = (0..1 + random.below(6)).map(|_| waiting(random.need(), random.below(100) as i64)).collect();
-        assert_eq!(decide(&capacity, &[], &queue, PATIENCE_SECONDS + 100)[order(&queue)[0]], None);
+        assert_eq!(
+            decide(&capacity, &[], &queue, PATIENCE_SECONDS + 100)[order(&queue, PATIENCE_SECONDS + 100)[0]],
+            None
+        );
     }
 }
 
@@ -121,6 +130,39 @@ fn small_commands_pass_a_big_one_only_until_it_has_waited_long_enough() {
     assert_eq!(
         decide(&idle(), &running, &queue, PATIENCE_SECONDS + 1),
         [Some(Obstacle::Cores), Some(Obstacle::Turn)]
+    );
+}
+
+#[test]
+fn a_render_does_not_wait_for_the_processor_and_urgent_work_does_not_pass_it_forever() {
+    let render = Need {
+        cores: 2.0,
+        memory: GIBIBYTE,
+        vram: 4 * GIBIBYTE,
+    };
+    let build = Need {
+        cores: 16.0,
+        vram: 0,
+        ..render
+    };
+    let running = [Running {
+        need: build,
+        memory_used: GIBIBYTE,
+        vram_used: 0,
+    }];
+    let urgent = Waiting {
+        need: build,
+        urgent: true,
+        since: 100,
+    };
+    let both = [urgent, waiting(render, 0)];
+    assert_eq!(decide(&idle(), &running, &both, 200), [Some(Obstacle::Cores), None]);
+    assert_eq!(order(&both, 200), [0, 1]);
+    assert_eq!(order(&both, PATIENCE_SECONDS + 1), [1, 0]);
+    let patient = [waiting(build, 0), waiting(render, 10), waiting(build, 20)];
+    assert_eq!(
+        decide(&idle(), &running, &patient, PATIENCE_SECONDS + 1),
+        [Some(Obstacle::Cores), None, Some(Obstacle::Turn)]
     );
 }
 
