@@ -20,6 +20,7 @@
     ./usage.nix
     ./queue.nix
     ./gpu.nix
+    ./kube.nix
   ];
 
   home = {
