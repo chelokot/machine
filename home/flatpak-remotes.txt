@@ -3,4 +3,5 @@ system gale https://kesomannen.com/gale.flatpakrepo
 user chelotype https://chelokot.com/flatpak/chelotype.flatpakrepo
 user flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 user flatpark https://dl.flatpark.org/flatpark.flatpakrepo
+user raesir-origin https://chipi-chapa-corp.github.io/raesir/flatpak/raesir.flatpakrepo
 user sele-origin https://chipi-chapa-corp.github.io/sele/flatpak/sele.flatpakrepo

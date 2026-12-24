@@ -94,7 +94,7 @@ fn check_gpu(library: &Path, stuck: &mut Option<Child>, before: Gpu) -> Result<G
     }
 }
 
-fn disk_problems(root: &Path) -> Result<Vec<String>> {
+fn disk_problems(root: &Path, home: &Path) -> Result<Vec<String>> {
     Ok(disks(root)?
         .into_iter()
         .filter(|disk| disk.filesystem != "vfat" && disk.available_bytes * 100 < disk.total_bytes * LOW_DISK_PERCENT)
@@ -102,9 +102,9 @@ fn disk_problems(root: &Path) -> Result<Vec<String>> {
             let mount = disk
                 .mounts
                 .iter()
-                .filter(|mount| !mount.starts_with("/sysroot"))
+                .filter(|mount| home.starts_with(mount))
                 .max_by_key(|mount| mount.len())
-                .map_or(disk.device.as_str(), String::as_str);
+                .unwrap_or(&disk.mounts[0]);
             format!("{mount} has only {} of {} free", bytes(disk.available_bytes), bytes(disk.total_bytes))
         })
         .collect())
@@ -166,12 +166,12 @@ impl Watch {
         *self.current.lock().unwrap_or_else(PoisonError::into_inner) = health;
     }
 
-    pub fn run(&self, root: &Path, hip: Option<PathBuf>) {
+    pub fn run(&self, root: &Path, home: &Path, hip: Option<PathBuf>) {
         let mut stuck = None;
         loop {
             let before = self.read().gpu;
             let gpu = hip.as_deref().map_or(Ok(Gpu::Unchecked), |library| check_gpu(library, &mut stuck, before));
-            let problems = disk_problems(root).and_then(|disks| Ok([disks, kernel()?].concat()));
+            let problems = disk_problems(root, home).and_then(|disks| Ok([disks, kernel()?].concat()));
             match (gpu, problems) {
                 (Ok(gpu), Ok(problems)) => self.set(Health { gpu, problems }),
                 (Err(error), _) | (_, Err(error)) => eprintln!("machine: cannot check health: {error:#}"),

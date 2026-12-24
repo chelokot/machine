@@ -284,7 +284,8 @@ fn observe(home: PathBuf, port: u16, peers: Vec<String>, hip: Option<PathBuf>) -
     drop(Store::open(&database)?);
     let queue = Arc::new(Queue::new(machine.clone(), home.clone(), &database, Box::new(ThisMachine))?.with_peers(peers.clone(), port));
     let watch = Arc::clone(&queue.watch);
-    thread::spawn(move || watch.run(Path::new("/"), hip));
+    let watched_home = home.clone();
+    thread::spawn(move || watch.run(Path::new("/"), &watched_home, hip));
     let listening = Arc::clone(&queue);
     thread::spawn(move || {
         if let Err(error) = listening.listen(&wire::socket()) {
