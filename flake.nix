@@ -49,6 +49,8 @@
           ];
         };
         cargoLock.lockFile = ./Cargo.lock;
+        nativeBuildInputs = [ pkgs.pkg-config ];
+        buildInputs = [ pkgs.sqlite ];
         nativeCheckInputs = [
           pkgs.git
           pkgs.go

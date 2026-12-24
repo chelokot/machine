@@ -34,7 +34,7 @@ jobs:
         with:
           pr-title: Update flake.lock
 
-      # a pull request opened with GITHUB_TOKEN starts no workflows
+      # workflows of a pull request opened with GITHUB_TOKEN wait for an approval
       - if: steps.lock.outputs.pull-request-number
         run: gh workflow run nix.yml --repo "$GITHUB_REPOSITORY" --ref update_flake_lock_action
         env:
