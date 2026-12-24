@@ -14,6 +14,7 @@ use clap::{Parser, Subcommand};
 use machine::desktop;
 use machine::git::{Checkout, Repo};
 use machine::handoff;
+use machine::kube;
 use machine::queue::guard::{self, Call};
 use machine::queue::server::{Queue, ThisMachine};
 use machine::queue::wire::{self, Ask, Declared, Request};
@@ -109,6 +110,14 @@ enum Commands {
     Handoff { tokens: u64 },
     #[command(hide = true)]
     ProbeGpu { library: PathBuf },
+    #[command(
+        hide = true,
+        about = "Kubernetes credential plugin: run another plugin only when the credential it printed last is about to expire"
+    )]
+    KubeCredential {
+        #[arg(last = true, required = true)]
+        command: Vec<String>,
+    },
     #[command(about = "Summarize recorded memory, CPU and GPU usage by project, chat and program")]
     Usage {
         #[arg(long, default_value_t = 24)]
@@ -361,6 +370,12 @@ fn guard(projects: &Path) -> Result<()> {
     Ok(())
 }
 
+fn kube_credential(command: &[String]) -> Result<()> {
+    let identity: Vec<(String, String)> = env::vars().filter(|(name, _)| name.starts_with("AWS_")).collect();
+    print!("{}", kube::credential(command, &identity, &wire::runtime().join("machine-kube"))?);
+    Ok(())
+}
+
 fn handoff(tokens: u64) -> Result<()> {
     if let Some(notice) = handoff::notice(&serde_json::from_reader(std::io::stdin())?, tokens)? {
         println!("{notice}");
@@ -408,6 +423,7 @@ fn main() -> ExitCode {
         Commands::Guard { projects } => guard(&projects),
         Commands::Handoff { tokens } => handoff(tokens),
         Commands::ProbeGpu { library } => health::probe(&library),
+        Commands::KubeCredential { command } => kube_credential(&command),
         Commands::Record { manager, args } => record(manager, &args),
         Commands::Apply { manager, action, specs } => apply(Change { manager, action, specs }),
         Commands::Capture => home().and_then(|home| {

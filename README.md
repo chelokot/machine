@@ -68,6 +68,8 @@ The same service runs a queue for heavy commands. `machine run` asks it for a pl
 
 Agents are told about it in `home/agents/AGENTS.md` and get `machine brief` at the start of a session and after compaction. In projects listed in `~/.local/share/agents-private/queue-projects`, a Claude Code hook tells each agent once, next to the result of its first heavy command outside the queue, how to use it; it never stops or rewrites a command. `machine handoff` runs around every tool call and asks a subagent whose context has grown too long to hand its work over.
 
+Every `kubectl` call on EKS asks the AWS CLI for a token that stays valid for 14 minutes, and starting that CLI takes longer than the request. `home/kube.nix` puts `machine kube-credential` in front of it in `~/.kube/config`: it keeps the token in `$XDG_RUNTIME_DIR`, readable only by its owner, and asks for a new one a minute before it expires.
+
 Recording failures are logged to `~/.local/state/machine/record.log`; `MACHINE_RECORD=0` skips recording for one command.
 
 ## Verifying artifacts
