@@ -13,6 +13,7 @@ use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand};
 use machine::desktop;
 use machine::git::{Checkout, Repo};
+use machine::handoff;
 use machine::kube;
 use machine::queue::guard::{self, Call};
 use machine::queue::server::{Queue, ThisMachine};
@@ -105,6 +106,8 @@ enum Commands {
         #[arg(long, help = "A file with one project name per line")]
         projects: PathBuf,
     },
+    #[command(hide = true, about = "Claude Code tool hook: ask a subagent whose context is past the limit for a handoff")]
+    Handoff { tokens: u64 },
     #[command(hide = true)]
     ProbeGpu { library: PathBuf },
     #[command(
@@ -373,6 +376,13 @@ fn kube_credential(command: &[String]) -> Result<()> {
     Ok(())
 }
 
+fn handoff(tokens: u64) -> Result<()> {
+    if let Some(notice) = handoff::notice(&serde_json::from_reader(std::io::stdin())?, tokens)? {
+        println!("{notice}");
+    }
+    Ok(())
+}
+
 fn finish(result: Result<ExitCode>) -> ExitCode {
     match result {
         Ok(code) => code,
@@ -411,6 +421,7 @@ fn main() -> ExitCode {
         Commands::Brief => client::ask(&wire::socket(), &Ask::Brief).map(|brief| println!("{brief}")),
         Commands::Report { text, fixed } => report(text, fixed),
         Commands::Guard { projects } => guard(&projects),
+        Commands::Handoff { tokens } => handoff(tokens),
         Commands::ProbeGpu { library } => health::probe(&library),
         Commands::KubeCredential { command } => kube_credential(&command),
         Commands::Record { manager, args } => record(manager, &args),

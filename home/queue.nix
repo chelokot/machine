@@ -6,30 +6,27 @@
 }:
 let
   machine = "${config.home.homeDirectory}/.nix-profile/bin/machine";
+  hook = matcher: command: {
+    inherit matcher;
+    hooks = [
+      {
+        type = "command";
+        command = "${machine} ${command}";
+        timeout = 10;
+      }
+    ];
+  };
   hooks = {
-    SessionStart = {
-      hooks = [
-        {
-          type = "command";
-          command = "${machine} brief";
-          timeout = 10;
-        }
-      ];
-    };
-    PreToolUse = {
-      matcher = "Bash";
-      hooks = [
-        {
-          type = "command";
-          command = "${machine} guard --projects ${config.home.homeDirectory}/.local/share/agents-private/queue-projects";
-          timeout = 10;
-        }
-      ];
-    };
+    SessionStart = [ (hook "" "brief") ];
+    PreToolUse = [
+      (hook "Bash" "guard --projects ${config.home.homeDirectory}/.local/share/agents-private/queue-projects")
+      (hook "*" "handoff 350000")
+    ];
+    PostToolUse = [ (hook "*" "handoff 300000") ];
   };
   merge = pkgs.writeText "merge-hooks.jq" ''
     reduce ($ours | to_entries[]) as $entry (.;
-      .hooks[$entry.key] = ((.hooks[$entry.key] // []) | map(select(any(.hooks[].command; startswith($machine)) | not))) + [$entry.value])
+      .hooks[$entry.key] = ((.hooks[$entry.key] // []) | map(select(any(.hooks[].command; startswith($machine)) | not))) + $entry.value)
   '';
 in
 {
