@@ -13,11 +13,11 @@
 
   config.lib.gpu = {
     withHip =
-      program:
+      name: program:
       if config.gpu.hip == null then
         program
       else
-        pkgs.writeShellScript (baseNameOf program) ''
+        pkgs.writeShellScript name ''
           export LD_LIBRARY_PATH="${config.gpu.hip}/lib''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
           exec "${program}" "$@"
         '';
