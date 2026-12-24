@@ -2,6 +2,7 @@
 let
   header = ./agents/header.md;
   shareable = ./agents/AGENTS.md;
+  answers = ./agents/answers.md;
   environment = "$HOME/.local/share/agents-private/ENVIRONMENT.md";
   work = "$HOME/.local/share/agents-private/AGENTS.md";
   antigravityRuleLimit = 24000;
@@ -9,6 +10,7 @@ let
   full = [
     header
     shareable
+    answers
     environment
     work
   ];
@@ -21,6 +23,7 @@ let
       shareable
     ];
     ".gemini/AGENTS.md" = [
+      answers
       environment
       work
     ];
