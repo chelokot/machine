@@ -8,6 +8,7 @@ use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
+use machine::queue::server::{Queue, ThisMachine};
 use machine::usage::kills;
 use machine::usage::observe::{Minute, SMALL_PROGRAMS};
 use machine::usage::process::{Owner, Processes, program};
@@ -325,10 +326,14 @@ fn the_dashboard_can_be_started_again_after_its_port_was_taken() {
     let directory = tempfile::tempdir().unwrap();
     let taken = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = taken.local_addr().unwrap();
+    let home = directory.path().to_owned();
+    let database = home.join("usage.sqlite");
+    let queue = Queue::new("pc".to_owned(), home.clone(), &database, Box::new(ThisMachine)).unwrap();
     let dashboard = Arc::new(Dashboard {
         machine: "pc".to_owned(),
-        home: directory.path().to_owned(),
-        database: directory.path().join("usage.sqlite"),
+        home,
+        database,
+        queue: Arc::new(queue),
         port: address.port(),
         peers: vec!["laptop".to_owned()],
     });

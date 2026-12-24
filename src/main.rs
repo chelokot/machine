@@ -13,9 +13,14 @@ use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand};
 use machine::desktop;
 use machine::git::{Checkout, Repo};
+use machine::queue::guard::{self, Call};
+use machine::queue::server::{Queue, ThisMachine};
+use machine::queue::wire::{self, Ask, Declared, Request};
+use machine::queue::{client, health, words};
 use machine::record::{self, Action, Change, Manager};
 use machine::serve::{self, Listener, Runner};
 use machine::tools;
+use machine::usage::store::Store;
 use machine::usage::view::{self, Period, View};
 use machine::usage::web::Dashboard;
 use machine::usage::{self, observe, titles};
@@ -62,7 +67,45 @@ enum Commands {
         port: u16,
         #[arg(long, help = "Another observed machine whose dashboard this one can show")]
         peer: Vec<String>,
+        #[arg(long, help = "The HIP library used to check every minute that GPU compute still works")]
+        hip: Option<PathBuf>,
     },
+    #[command(about = "Run a heavy command when this machine has room for it")]
+    Run {
+        #[arg(long, help = "Processor threads it needs, used until a run of it has been measured")]
+        cores: Option<f64>,
+        #[arg(long, value_parser = words::parse_bytes, help = "Memory it needs, like 12G, used until a run of it has been measured")]
+        memory: Option<u64>,
+        #[arg(long, help = "It computes on the GPU")]
+        gpu: bool,
+        #[arg(long, value_parser = words::parse_bytes, help = "GPU memory it needs, like 6G, used until a run of it has been measured")]
+        vram: Option<u64>,
+        #[arg(long, value_name = "WHY", help = "Go before everything that is not urgent")]
+        urgent: Option<String>,
+        #[arg(long, value_name = "WHY", help = "Start immediately, past the queue; the reason is recorded")]
+        direct: Option<String>,
+        #[arg(last = true, required = true)]
+        command: Vec<String>,
+    },
+    #[command(about = "Show agents the state of every machine: room, problems, queue, busy projects and open reports")]
+    Brief,
+    #[command(about = "Tell every agent about something broken on this machine, or that it is fixed")]
+    Report {
+        #[arg(required_unless_present = "fixed")]
+        text: Option<String>,
+        #[arg(long, value_name = "ID", conflicts_with = "text")]
+        fixed: Option<i64>,
+    },
+    #[command(
+        hide = true,
+        about = "Claude Code PreToolUse hook: tell an agent once that a heavy command in a listed project bypassed the queue"
+    )]
+    Guard {
+        #[arg(long, help = "A file with one project name per line")]
+        projects: PathBuf,
+    },
+    #[command(hide = true)]
+    ProbeGpu { library: PathBuf },
     #[command(about = "Summarize recorded memory, CPU and GPU usage by project, chat and program")]
     Usage {
         #[arg(long, default_value_t = 24)]
@@ -233,12 +276,24 @@ fn hostname() -> Result<String> {
     Ok(fs::read_to_string("/proc/sys/kernel/hostname")?.trim().to_owned())
 }
 
-fn observe(home: PathBuf, port: u16, peers: Vec<String>) -> Result<()> {
+fn observe(home: PathBuf, port: u16, peers: Vec<String>, hip: Option<PathBuf>) -> Result<()> {
     let database = state(&home).join("usage.sqlite");
     fs::create_dir_all(state(&home))?;
     let machine = hostname()?;
+    let peers: Vec<String> = peers.into_iter().filter(|peer| *peer != machine).collect();
+    drop(Store::open(&database)?);
+    let queue = Arc::new(Queue::new(machine.clone(), home.clone(), &database, Box::new(ThisMachine))?.with_peers(peers.clone(), port));
+    let watch = Arc::clone(&queue.watch);
+    thread::spawn(move || watch.run(Path::new("/"), hip));
+    let listening = Arc::clone(&queue);
+    thread::spawn(move || {
+        if let Err(error) = listening.listen(&wire::socket()) {
+            eprintln!("machine: no queue: {error:#}");
+        }
+    });
     let dashboard = Dashboard {
-        peers: peers.into_iter().filter(|peer| *peer != machine).collect(),
+        peers,
+        queue,
         machine,
         home: home.clone(),
         database: database.clone(),
@@ -266,8 +321,81 @@ fn usage(home: &Path, hours: i64, json: bool) -> Result<()> {
     Ok(())
 }
 
+fn chat() -> Option<String> {
+    env::var("T3CODE_THREAD_ID").ok()
+}
+
+fn report(text: Option<String>, fixed: Option<i64>) -> Result<()> {
+    let question = match (text, fixed) {
+        (_, Some(id)) => Ask::Fixed { id },
+        (text, None) => Ask::Report {
+            text: text.context("say what is broken")?,
+            directory: env::current_dir()?,
+            chat: chat(),
+        },
+    };
+    println!("{}", client::ask(&wire::socket(), &question)?);
+    Ok(())
+}
+
+fn guard(projects: &Path) -> Result<()> {
+    if !projects.exists() {
+        return Ok(());
+    }
+    let call: Call = serde_json::from_reader(std::io::stdin())?;
+    let projects: Vec<String> = fs::read_to_string(projects)?
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .map(str::to_owned)
+        .collect();
+    if let Some(advice) = guard::advice(&call, &projects)
+        && guard::first_time(&call, &wire::runtime().join("machine-told"))?
+    {
+        println!("{advice}");
+    }
+    Ok(())
+}
+
+fn finish(result: Result<ExitCode>) -> ExitCode {
+    match result {
+        Ok(code) => code,
+        Err(error) => {
+            eprintln!("machine: {error:#}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
 fn main() -> ExitCode {
     let result = match Cli::parse().command {
+        Commands::Run {
+            cores,
+            memory,
+            gpu,
+            vram,
+            urgent,
+            direct,
+            command,
+        } => {
+            return finish(env::current_dir().map_err(Into::into).and_then(|directory| {
+                let request = Request {
+                    command,
+                    directory,
+                    chat: chat(),
+                    declared: Declared { cores, memory, vram, gpu },
+                    urgent,
+                    direct,
+                    since: None,
+                    started: None,
+                };
+                Ok(ExitCode::from(u8::try_from(client::run(&wire::socket(), request)?)?))
+            }));
+        }
+        Commands::Brief => client::ask(&wire::socket(), &Ask::Brief).map(|brief| println!("{brief}")),
+        Commands::Report { text, fixed } => report(text, fixed),
+        Commands::Guard { projects } => guard(&projects),
+        Commands::ProbeGpu { library } => health::probe(&library),
         Commands::Record { manager, args } => record(manager, &args),
         Commands::Apply { manager, action, specs } => apply(Change { manager, action, specs }),
         Commands::Capture => home().and_then(|home| {
@@ -309,14 +437,8 @@ fn main() -> ExitCode {
             listener.run();
             Ok(())
         }),
-        Commands::Observe { port, peer } => home().and_then(|home| observe(home, port, peer)),
+        Commands::Observe { port, peer, hip } => home().and_then(|home| observe(home, port, peer, hip)),
         Commands::Usage { hours, json } => home().and_then(|home| usage(&home, hours, json)),
     };
-    match result {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(error) => {
-            eprintln!("machine: {error:#}");
-            ExitCode::FAILURE
-        }
-    }
+    finish(result.map(|()| ExitCode::SUCCESS))
 }

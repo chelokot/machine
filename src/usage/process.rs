@@ -97,7 +97,7 @@ pub fn program(command: &str, arguments: &[String]) -> String {
     interpreter.to_owned()
 }
 
-fn worktree(path: &Path) -> Option<String> {
+pub fn worktree(path: &Path) -> Option<String> {
     path.components().find_map(|component| {
         let name = component.as_os_str().to_str()?;
         let (first, second) = name.strip_prefix(WORKTREE_PREFIX)?.split_once('-')?;
@@ -124,12 +124,19 @@ fn repository(directory: &Path) -> Option<String> {
         .and_then(name)
 }
 
-struct Places {
+pub struct Places {
     home: PathBuf,
     projects: HashMap<PathBuf, Option<String>>,
 }
 
 impl Places {
+    pub fn new(home: PathBuf) -> Self {
+        Self {
+            home,
+            projects: HashMap::new(),
+        }
+    }
+
     fn root(&self, path: &Path) -> Option<PathBuf> {
         let mounted = path.strip_prefix("/var/mnt").ok().and_then(|inside| inside.components().next());
         if let Some(volume) = mounted {
@@ -154,7 +161,7 @@ impl Places {
             .or_else(|| first.to_str().map(str::to_owned))
     }
 
-    fn project(&mut self, path: &Path) -> Option<String> {
+    pub fn project(&mut self, path: &Path) -> Option<String> {
         if let Some(project) = self.projects.get(path) {
             return project.clone();
         }
@@ -174,10 +181,7 @@ impl Processes {
     pub fn new(root: PathBuf, home: PathBuf) -> Self {
         Self {
             root,
-            places: Places {
-                home,
-                projects: HashMap::new(),
-            },
+            places: Places::new(home),
             known: HashMap::new(),
         }
     }
