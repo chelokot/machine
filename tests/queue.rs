@@ -180,6 +180,10 @@ fn commands_are_recognised_by_what_they_do() {
     let kind_of = |words: &[&str]| kind(&words.iter().map(|word| (*word).to_owned()).collect::<Vec<_>>());
     assert_eq!(kind_of(&["cargo", "+nightly", "build", "-p", "core"]), "cargo build");
     assert_eq!(kind_of(&["bash", "-lc", "python3 train.py --seed 4"]), "python3 train.py");
+    assert_eq!(
+        kind_of(&["bash", "-eo", "pipefail", "-c", "cd web && export A=1; cargo test -p core | tail"]),
+        "cargo test"
+    );
     assert_eq!(kind_of(&["/usr/bin/make"]), "make");
     assert_eq!(parse_bytes("1.5G").unwrap(), 3 << 29);
     assert!(parse_bytes("12").is_err());

@@ -1,5 +1,7 @@
 use anyhow::{Context, Result};
 
+use super::guard::heavy_in;
+
 const SHELLS: [&str; 4] = ["bash", "sh", "zsh", "fish"];
 
 pub fn duration(seconds: i64) -> String {
@@ -40,9 +42,16 @@ pub fn is_shell(program: &str) -> bool {
 }
 
 pub fn kind(command: &[String]) -> String {
-    let words: Vec<&str> = match command {
-        [shell, flag, script, ..] if is_shell(shell) && flag.starts_with('-') && flag.ends_with('c') => script.split_whitespace().collect(),
-        _ => command.iter().map(String::as_str).collect(),
+    let script = command
+        .split_first()
+        .filter(|(program, _)| is_shell(program))
+        .and_then(|(_, rest)| rest.iter().skip_while(|word| !(word.starts_with('-') && word.ends_with('c'))).nth(1));
+    if let Some(heavy) = script.and_then(|script| heavy_in(script)) {
+        return heavy;
+    }
+    let words: Vec<&str> = match script {
+        Some(script) => script.split_whitespace().collect(),
+        None => command.iter().map(String::as_str).collect(),
     };
     let program = words.first().map_or("", |word| base_name(word));
     let subject = words[1.min(words.len())..].iter().find(|word| !word.starts_with(['-', '+']));
