@@ -42,10 +42,11 @@ pub fn is_shell(program: &str) -> bool {
 }
 
 pub fn kind(command: &[String]) -> String {
-    let script = command
-        .split_first()
-        .filter(|(program, _)| is_shell(program))
-        .and_then(|(_, rest)| rest.iter().skip_while(|word| !(word.starts_with('-') && word.ends_with('c'))).nth(1));
+    let script = command.split_first().filter(|(program, _)| is_shell(program)).and_then(|(_, rest)| {
+        rest.iter()
+            .skip_while(|word| !(word.starts_with('-') && !word.starts_with("--") && word.ends_with('c')))
+            .nth(1)
+    });
     if let Some(heavy) = script.and_then(|script| heavy_in(script)) {
         return heavy;
     }
@@ -59,6 +60,11 @@ pub fn kind(command: &[String]) -> String {
         Some(subject) => format!("{program} {}", base_name(subject)),
         None => program.to_owned(),
     }
+}
+
+pub fn runs_elsewhere(command: &[String]) -> bool {
+    let words: Vec<&str> = command.iter().take(2).map(|word| base_name(word)).collect();
+    matches!(words[..], ["ssh" | "distrobox", ..] | ["podman" | "docker", "exec" | "run"])
 }
 
 pub fn shown(command: &[String]) -> String {

@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 pub const GIBIBYTE: u64 = 1024 * 1024 * 1024;
 pub const PATIENCE_SECONDS: i64 = 600;
 const RESERVED_MEMORY_SHARE: u64 = 10;
+const GUESS_HOLDS_SECONDS: i64 = 60;
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Need {
@@ -52,6 +53,10 @@ impl Obstacle {
             Self::Turn => "a bigger command has waited long enough to go first",
         }
     }
+}
+
+pub fn guess_or_seen(guess: u64, seen: u64, ran: i64) -> u64 {
+    if ran < GUESS_HOLDS_SECONDS { guess } else { seen }
 }
 
 struct Room {

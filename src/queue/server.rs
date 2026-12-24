@@ -13,9 +13,9 @@ use rustix::net::sockopt::socket_peercred;
 use super::group::{Cgroup, Group};
 use super::health::{Gpu, Watch};
 use super::history::{History, Run, Typical};
-use super::plan::{Capacity, GIBIBYTE, Need, Obstacle, Running, Waiting, decide, order};
+use super::plan::{Capacity, GIBIBYTE, Need, Obstacle, Running, Waiting, decide, guess_or_seen, order};
 use super::wire::{Answer, Ask, Request, receive, send};
-use super::words::{bytes, duration, kind, shown};
+use super::words::{bytes, duration, kind, runs_elsewhere, shown};
 use crate::status::{gpus, kilobytes, read};
 use crate::usage::now;
 use crate::usage::process::{Places, worktree};
@@ -27,6 +27,8 @@ const PEER_TIMEOUT: Duration = Duration::from_secs(3);
 const REMIND_SECONDS: i64 = 600;
 const ACTIVE_SECONDS: i64 = 900;
 const WORTH_TELLING_SECONDS: i64 = 3;
+const INSIDE_ADVICE: &str =
+    "this runs where the queue cannot measure or stop it, put `machine run` inside: podman exec ... bash -lc 'machine run -- <command>'";
 const UNKNOWN: Need = Need {
     cores: 4.0,
     memory: 2 * GIBIBYTE,
@@ -112,6 +114,17 @@ fn need(request: &Request, typical: Option<Typical>) -> Need {
 }
 
 impl Job {
+    fn promised(&self, time: i64) -> Need {
+        let is_guess = self.request.declared.vram.is_none() && self.typical.is_none_or(|typical| typical.need.vram == 0);
+        match self.started {
+            Some(started) if is_guess => Need {
+                vram: guess_or_seen(self.need.vram, self.vram_max, time - started),
+                ..self.need
+            },
+            _ => self.need,
+        }
+    }
+
     fn sample(&mut self) {
         let Some(group) = &self.group else { return };
         self.memory_used = group.memory().unwrap_or_default();
@@ -162,7 +175,11 @@ impl Queue {
         let project = lock(&self.places).project(&request.directory);
         let line = request.command.join(" ");
         let kind = kind(&request.command);
-        let typical = lock(&self.history).typical(project.as_deref(), &line, &kind)?;
+        let typical = if runs_elsewhere(&request.command) {
+            None
+        } else {
+            lock(&self.history).typical(project.as_deref(), &line, &kind)?
+        };
         let mut jobs = lock(&self.jobs);
         let id = jobs.last_key_value().map_or(1, |(last, _)| last + 1);
         jobs.insert(
@@ -202,11 +219,14 @@ impl Queue {
         };
         job.started = Some(job.request.started.unwrap_or(time));
         let waited = time - job.since;
-        let text = if waited < TICK.as_secs() as i64 * 3 {
-            String::new()
-        } else {
-            format!("started after waiting {}", duration(waited))
-        };
+        let mut notes = Vec::new();
+        if waited >= TICK.as_secs() as i64 * 3 {
+            notes.push(format!("started after waiting {}", duration(waited)));
+        }
+        if runs_elsewhere(&job.request.command) {
+            notes.push(INSIDE_ADVICE.to_owned());
+        }
+        let text = notes.join("; ");
         job.tell(&Answer::Started { waited, text });
     }
 
@@ -295,7 +315,7 @@ impl Queue {
             .values()
             .filter(|job| job.started.is_some())
             .map(|job| Running {
-                need: capacity.limit(job.need),
+                need: capacity.limit(job.promised(time)),
                 memory_used: job.memory_used,
                 vram_used: job.vram_used,
             })

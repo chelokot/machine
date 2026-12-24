@@ -230,7 +230,7 @@ pub fn advice(call: &Call, projects: &[String]) -> Option<Value> {
             "hookEventName": "PreToolUse",
             "additionalContext": format!(
                 "`{found}` started outside this machine's queue, where it competes with other agents' work. Nothing was changed or stopped. \
-                 From the next one on, start heavy commands with `machine run -- <command>` on the machine where they run (`--gpu` for GPU work): \
+                 From the next one on, start heavy commands with `machine run -- <command>` where they run, inside the container if there is one (`--gpu` for GPU work): \
                  it starts as soon as there is room. Use the background only for what takes minutes, and never `sleep` or poll. This is said once per session."
             ),
         }
