@@ -334,7 +334,7 @@ impl Queue {
             .unzip();
         let decisions = decide(&capacity, &running, &waiting, time);
         let mut ahead = 0;
-        for index in order(&waiting) {
+        for index in order(&waiting, time) {
             let id = ids[index];
             match decisions[index] {
                 None => {

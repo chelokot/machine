@@ -113,17 +113,21 @@ impl History {
         let runs: Vec<(i64, u64, u64, u64)> = statement
             .query_map(params![project, value], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)))?
             .collect::<Result<_, _>>()?;
+        if runs.is_empty() {
+            return Ok(None);
+        }
         let mut seconds: Vec<i64> = runs.iter().map(|run| run.0).collect();
         seconds.sort_unstable();
-        let Some(middle) = seconds.get(seconds.len() / 2) else { return Ok(None) };
+        let mut cores: Vec<f64> = runs.iter().map(|run| run.1 as f64 / 1000.0 / run.0.max(1) as f64).collect();
+        cores.sort_by(f64::total_cmp);
         let highest = |value: fn(&(i64, u64, u64, u64)) -> u64| runs.iter().map(value).max().unwrap_or_default() * MEMORY_MARGIN_PERCENT / 100;
         Ok(Some(Typical {
             need: Need {
-                cores: runs.iter().map(|run| run.1 as f64 / 1000.0 / run.0.max(1) as f64).fold(LEAST_CORES, f64::max),
+                cores: cores[cores.len() / 2].max(LEAST_CORES),
                 memory: highest(|run| run.2),
                 vram: highest(|run| run.3),
             },
-            seconds: *middle,
+            seconds: seconds[seconds.len() / 2],
         }))
     }
 

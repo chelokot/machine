@@ -96,7 +96,7 @@ impl Room {
             Some(Obstacle::Vram)
         } else if need.memory > self.memory {
             Some(Obstacle::Memory)
-        } else if need.cores > self.cores {
+        } else if need.vram == 0 && need.cores > self.cores {
             Some(Obstacle::Cores)
         } else {
             None
@@ -104,9 +104,16 @@ impl Room {
     }
 }
 
-pub fn order(waiting: &[Waiting]) -> Vec<usize> {
+fn is_patient(waiting: &Waiting, now: i64) -> bool {
+    now - waiting.since > PATIENCE_SECONDS
+}
+
+pub fn order(waiting: &[Waiting], now: i64) -> Vec<usize> {
     let mut order: Vec<usize> = (0..waiting.len()).collect();
-    order.sort_by_key(|index| (!waiting[*index].urgent, waiting[*index].since));
+    order.sort_by_key(|index| {
+        let job = &waiting[*index];
+        (!job.urgent && !is_patient(job, now), job.since)
+    });
     order
 }
 
@@ -115,21 +122,17 @@ pub fn decide(capacity: &Capacity, running: &[Running], waiting: &[Waiting], now
     let mut decisions = vec![None; waiting.len()];
     let mut someone_is_owed_a_turn = false;
     let mut nothing_runs = running.is_empty();
-    for index in order(waiting) {
+    for index in order(waiting, now) {
         let need = capacity.limit(waiting[index].need);
-        let is_patient = now - waiting[index].since > PATIENCE_SECONDS;
-        decisions[index] = if someone_is_owed_a_turn {
-            Some(Obstacle::Turn)
-        } else {
-            room.obstacle(need).filter(|_| !(nothing_runs && is_patient))
-        };
-        if decisions[index].is_none() {
-            nothing_runs = false;
+        let is_patient = is_patient(&waiting[index], now);
+        let obstacle = room.obstacle(need).filter(|_| !(nothing_runs && is_patient));
+        decisions[index] = obstacle.map(|obstacle| if someone_is_owed_a_turn { Obstacle::Turn } else { obstacle });
+        nothing_runs &= obstacle.is_some();
+        someone_is_owed_a_turn |= obstacle.is_some() && is_patient;
+        if obstacle.is_none() || is_patient {
             room.cores -= need.cores;
             room.memory = room.memory.saturating_sub(need.memory);
             room.vram = room.vram.saturating_sub(need.vram);
-        } else {
-            someone_is_owed_a_turn |= is_patient;
         }
     }
     decisions
