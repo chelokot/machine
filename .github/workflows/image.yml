@@ -35,7 +35,26 @@ jobs:
 
       - uses: actions/checkout@v4
 
-      - id: build
+      # some shadowblue builds ship a truncated package database that cannot be repaired;
+      # the published image then stays as it is, which is an error only after a week
+      - id: base
+        name: Pull and check the base image
+        env:
+          BASE: ${{ matrix.base }}
+          PUBLISHED: ${{ env.IMAGE }}:${{ matrix.variant }}
+        run: |
+          for attempt in 1 2 3; do podman pull --quiet "$BASE" && break; sleep 60; done
+          podman image exists "$BASE"
+          if podman run --rm "$BASE" python3 -c "import sqlite3; assert sqlite3.connect('file:/usr/share/rpm/rpmdb.sqlite?immutable=1', uri=True).execute('pragma quick_check').fetchone() == ('ok',)"; then
+            echo "healthy=true" >> "$GITHUB_OUTPUT"
+            exit
+          fi
+          created=$(skopeo inspect "docker://$PUBLISHED" | jq -r .Created)
+          echo "::warning::$BASE has a broken package database, $PUBLISHED stays at the build of $created"
+          [ "$(date -d "$created" +%s)" -gt "$(date -d '7 days ago' +%s)" ]
+
+      - if: steps.base.outputs.healthy
+        id: build
         uses: redhat-actions/buildah-build@v2
         with:
           containerfiles: image/Containerfile
@@ -44,7 +63,7 @@ jobs:
           tags: ${{ matrix.variant }} ${{ matrix.variant }}-${{ github.sha }}
           oci: true
 
-      - if: github.event_name != 'pull_request'
+      - if: steps.base.outputs.healthy && github.event_name != 'pull_request'
         id: push
         uses: redhat-actions/push-to-registry@v2
         with:
@@ -54,10 +73,10 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - if: github.event_name != 'pull_request'
+      - if: steps.base.outputs.healthy && github.event_name != 'pull_request'
         uses: sigstore/cosign-installer@v3
 
-      - if: github.event_name != 'pull_request'
+      - if: steps.base.outputs.healthy && github.event_name != 'pull_request'
         name: Sign image
         env:
           COSIGN_PRIVATE_KEY: ${{ secrets.SIGNING_SECRET }}
@@ -66,7 +85,7 @@ jobs:
           echo "${{ secrets.GITHUB_TOKEN }}" | cosign login ghcr.io --username "${{ github.actor }}" --password-stdin
           cosign sign --yes --key env://COSIGN_PRIVATE_KEY "${IMAGE}@${{ steps.push.outputs.digest }}"
 
-      - if: github.event_name != 'pull_request'
+      - if: steps.base.outputs.healthy && github.event_name != 'pull_request'
         uses: actions/attest-build-provenance@v2
         with:
           subject-name: ${{ env.IMAGE }}
