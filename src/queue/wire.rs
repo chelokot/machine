@@ -47,10 +47,12 @@ pub enum Answer {
     Done { text: String },
 }
 
+pub fn runtime() -> PathBuf {
+    env::var_os("XDG_RUNTIME_DIR").map_or_else(|| PathBuf::from(format!("/run/user/{}", rustix::process::getuid().as_raw())), PathBuf::from)
+}
+
 pub fn socket() -> PathBuf {
-    env::var_os("XDG_RUNTIME_DIR")
-        .map_or_else(|| PathBuf::from(format!("/run/user/{}", rustix::process::getuid().as_raw())), PathBuf::from)
-        .join(SOCKET)
+    runtime().join(SOCKET)
 }
 
 pub fn send(mut stream: impl Write, message: &impl Serialize) -> Result<()> {

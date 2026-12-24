@@ -66,7 +66,7 @@ nix run github:chelokot/machine -- bootstrap laptop # or server
 
 The same service runs a queue for heavy commands. `machine run` asks it for a place over a socket in `$XDG_RUNTIME_DIR` (so it works in `dev` too), says what it waits for, and starts the command in its own cgroup, where its processor time, memory and GPU memory are measured. The next run of the same command in the same repository is planned with what the last five needed. Commands start in order of arrival, urgent ones first; smaller ones may pass a bigger one for ten minutes. When a command ends, processes it left behind are stopped; when the queue restarts, running commands keep running and register again; when there is no queue, commands just start. Every minute the service also checks that a small GPU computation finishes (on machines with `gpu.hip`), that disks have room and that the kernel reported no storage errors.
 
-Agents are told about it in `home/agents/AGENTS.md` and get `machine brief` at the start of a session and after compaction. In projects listed in `~/.local/share/agents-private/queue-projects`, a Claude Code hook stops heavy commands that bypass the queue and explains how to start them; it never rewrites a command.
+Agents are told about it in `home/agents/AGENTS.md` and get `machine brief` at the start of a session and after compaction. In projects listed in `~/.local/share/agents-private/queue-projects`, a Claude Code hook tells each agent once, next to the result of its first heavy command outside the queue, how to use it; it never stops or rewrites a command.
 
 Recording failures are logged to `~/.local/state/machine/record.log`; `MACHINE_RECORD=0` skips recording for one command.
 

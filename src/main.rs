@@ -98,7 +98,7 @@ enum Commands {
     },
     #[command(
         hide = true,
-        about = "Claude Code PreToolUse hook: stop heavy commands of the listed projects that bypass the queue"
+        about = "Claude Code PreToolUse hook: tell an agent once that a heavy command in a listed project bypassed the queue"
     )]
     Guard {
         #[arg(long, help = "A file with one project name per line")]
@@ -349,8 +349,10 @@ fn guard(projects: &Path) -> Result<()> {
         .filter(|line| !line.is_empty())
         .map(str::to_owned)
         .collect();
-    if let Some(verdict) = guard::verdict(&call, &projects) {
-        println!("{verdict}");
+    if let Some(advice) = guard::advice(&call, &projects)
+        && guard::first_time(&call, &wire::runtime().join("machine-told"))?
+    {
+        println!("{advice}");
     }
     Ok(())
 }

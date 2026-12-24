@@ -1,5 +1,8 @@
-use std::path::PathBuf;
+use std::fs::{self, File};
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
 
+use anyhow::Result;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -9,7 +12,7 @@ const WRAPPERS: [&str; 10] = ["sudo", "nice", "ionice", "timeout", "env", "time"
 const RUNNERS: [&str; 6] = ["npx", "bunx", "pnpx", "uvx", "npm", "pnpm"];
 const PACKAGE_MANAGERS: [&str; 4] = ["npm", "pnpm", "yarn", "bun"];
 const REMOTE: [&str; 4] = ["ssh", "podman", "docker", "distrobox"];
-const ALWAYS_HEAVY: [&str; 12] = [
+const ALWAYS_HEAVY: [&str; 11] = [
     "blender",
     "gradle",
     "gradlew",
@@ -18,7 +21,6 @@ const ALWAYS_HEAVY: [&str; 12] = [
     "vitest",
     "jest",
     "pytest",
-    "ffmpeg",
     "webpack",
     "trunk",
     "wasm-pack",
@@ -41,14 +43,14 @@ const HARMLESS_FLAGS: [&str; 4] = ["--version", "-V", "--help", "-h"];
 
 #[derive(Deserialize)]
 pub struct Call {
-    pub tool_name: String,
+    pub session_id: String,
+    pub agent_id: Option<String>,
     pub tool_input: Input,
     pub cwd: PathBuf,
 }
 
 #[derive(Deserialize)]
 pub struct Input {
-    #[serde(default)]
     pub command: String,
 }
 
@@ -217,10 +219,7 @@ pub fn heavy_in(script: &str) -> Option<String> {
     commands(script).iter().find_map(|words| heavy(words))
 }
 
-pub fn verdict(call: &Call, projects: &[String]) -> Option<Value> {
-    if call.tool_name != "Bash" {
-        return None;
-    }
+pub fn advice(call: &Call, projects: &[String]) -> Option<Value> {
     let place = call.cwd.to_string_lossy();
     projects
         .iter()
@@ -229,14 +228,26 @@ pub fn verdict(call: &Call, projects: &[String]) -> Option<Value> {
     Some(json!({
         "hookSpecificOutput": {
             "hookEventName": "PreToolUse",
-            "permissionDecision": "deny",
-            "permissionDecisionReason": format!(
-                "Nothing was run. `{found}` is heavy and other agents share this machine, so start it through the queue: \
-                 `machine run -- <command>`, or `machine run -- bash -c '<script>'` for several steps, on the machine where it runs \
-                 (`ssh <host> 'cd <directory> && machine run -- <command>'`). Add `--gpu` when it computes on the GPU. It starts at once when there is room, \
-                 otherwise it tells you what it waits for. If the queue is wrong for this case, use `machine run --direct \"<why>\" -- <command>`: \
-                 it starts immediately and the reason helps to fix the queue."
+            "additionalContext": format!(
+                "`{found}` started outside this machine's queue, where it competes with other agents' work. Nothing was changed or stopped. \
+                 From the next one on, start heavy commands with `machine run -- <command>` on the machine where they run (`--gpu` for GPU work): \
+                 it starts as soon as there is room. Use the background only for what takes minutes, and never `sleep` or poll. This is said once per session."
             ),
         }
     }))
+}
+
+pub fn first_time(call: &Call, told: &Path) -> Result<bool> {
+    fs::create_dir_all(told)?;
+    let listener = [Some(&call.session_id), call.agent_id.as_ref()]
+        .into_iter()
+        .flatten()
+        .cloned()
+        .collect::<Vec<_>>()
+        .join("-");
+    match File::create_new(told.join(listener)) {
+        Ok(_) => Ok(true),
+        Err(error) if error.kind() == ErrorKind::AlreadyExists => Ok(false),
+        Err(error) => Err(error.into()),
+    }
 }

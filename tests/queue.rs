@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::Result;
 use machine::queue::group::Group;
-use machine::queue::guard::{Call, heavy_in, verdict};
+use machine::queue::guard::{Call, advice, first_time, heavy_in};
 use machine::queue::health::{Gpu, Health, kernel_problems};
 use machine::queue::plan::{Capacity, GIBIBYTE, Need, Obstacle, PATIENCE_SECONDS, Running, Waiting, decide, order};
 use machine::queue::server::{Host, Queue};
@@ -152,16 +152,27 @@ fn heavy_commands_are_found_wherever_agents_put_them() {
 }
 
 #[test]
-fn the_guard_speaks_up_only_in_listed_projects() {
+fn the_guard_advises_in_listed_projects_and_never_stops_a_command() {
     let call = |cwd: &str, command: &str| -> Call {
-        serde_json::from_value(serde_json::json!({"tool_name": "Bash", "cwd": cwd, "tool_input": {"command": command}})).unwrap()
+        serde_json::from_value(serde_json::json!({"session_id": "a", "cwd": cwd, "tool_input": {"command": command}})).unwrap()
     };
     let projects = ["game".to_owned()];
-    let decision = verdict(&call("/home/me/game", "cargo build"), &projects).unwrap();
-    assert_eq!(decision["hookSpecificOutput"]["permissionDecision"], "deny");
-    assert!(verdict(&call("/home/me", "ssh pc 'cd game && cargo build'"), &projects).is_some());
-    assert!(verdict(&call("/home/me/site", "cargo build"), &projects).is_none());
-    assert!(verdict(&call("/home/me/game", "git status"), &projects).is_none());
+    let output = advice(&call("/home/me/game", "cargo build"), &projects).unwrap();
+    assert!(output["hookSpecificOutput"]["additionalContext"].as_str().unwrap().contains("machine run"));
+    assert!(output["hookSpecificOutput"].get("permissionDecision").is_none());
+    assert!(advice(&call("/home/me", "ssh pc 'cd game && cargo build'"), &projects).is_some());
+    assert!(advice(&call("/home/me/site", "cargo build"), &projects).is_none());
+    assert!(advice(&call("/home/me/game", "git status"), &projects).is_none());
+}
+
+#[test]
+fn every_agent_is_advised_once() {
+    let told = tempfile::tempdir().unwrap();
+    let call = |agent: Option<&str>| -> Call {
+        serde_json::from_value(serde_json::json!({"session_id": "a", "agent_id": agent, "cwd": "/", "tool_input": {"command": "make"}})).unwrap()
+    };
+    let heard = [None, None, Some("helper"), Some("helper")].map(|agent| first_time(&call(agent), told.path()).unwrap());
+    assert_eq!(heard, [true, false, true, false]);
 }
 
 #[test]
