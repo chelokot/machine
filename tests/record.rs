@@ -170,4 +170,13 @@ fn records_round_trip_through_remote() {
             "seed"
         ]
     );
+
+    fs::write(target.checkout.join("packages/dnf.txt"), "# dev packages\nBat\ngit\nlilv\nnano\nzip\n").unwrap();
+    git(&target.checkout, &["commit", "--quiet", "-am", "recorded while the remote was away"]);
+    git(&seed, &["pull", "--quiet", "origin", "main"]);
+    fs::write(seed.join("packages/dnf.txt"), "# dev packages\nBat\ngit\nlibdrm\nnano\nzip\n").unwrap();
+    git(&seed, &["commit", "--quiet", "-am", "recorded on another machine"]);
+    git(&seed, &["push", "--quiet", "origin", "HEAD:main"]);
+    apply(&target, &change(Manager::Dnf, Action::Add, &["sox"])).unwrap();
+    assert_eq!(remote_file("dnf.txt"), "# dev packages\nBat\ngit\nlibdrm\nlilv\nnano\nsox\nzip\n");
 }

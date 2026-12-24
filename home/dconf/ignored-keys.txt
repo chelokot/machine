@@ -1,6 +1,8 @@
 app-picker-layout
 current
+extensions/caffeine/cli-toggle
 extensions/caffeine/indicator-position-max
+extensions/caffeine/user-enabled
 extensions/gsconnect/name
 extensions/tilingshell/selected-layouts
 fallback-in-use
