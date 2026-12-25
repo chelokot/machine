@@ -32,6 +32,11 @@ let
   '';
 in
 {
+  systemd.user.slices.queue = {
+    Unit.Description = "Commands started with machine run";
+    Slice.CPUWeight = 300;
+  };
+
   home.activation.queueHooks = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
     run ${pkgs.writeShellScript "queue-hooks" ''
       set -eu
