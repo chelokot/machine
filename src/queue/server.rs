@@ -27,6 +27,7 @@ const PEER_TIMEOUT: Duration = Duration::from_secs(3);
 const REMIND_SECONDS: i64 = 600;
 const ACTIVE_SECONDS: i64 = 900;
 const WORTH_TELLING_SECONDS: i64 = 3;
+const SHORT_SECONDS: i64 = 30;
 const INSIDE_ADVICE: &str =
     "this runs where the queue cannot measure or stop it, put `machine run` inside: podman exec ... bash -lc 'machine run -- <command>'";
 const UNKNOWN: Need = Need {
@@ -339,6 +340,7 @@ impl Queue {
             .map(|(id, job)| {
                 let waiting = Waiting {
                     need: job.need,
+                    short: job.typical.is_some_and(|typical| typical.seconds <= SHORT_SECONDS),
                     urgent: job.request.urgent.is_some(),
                     since: job.since,
                 };

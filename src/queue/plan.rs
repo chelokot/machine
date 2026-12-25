@@ -31,6 +31,7 @@ pub struct Running {
 #[derive(Clone, Copy, Debug)]
 pub struct Waiting {
     pub need: Need,
+    pub short: bool,
     pub urgent: bool,
     pub since: i64,
 }
@@ -112,7 +113,8 @@ pub fn order(waiting: &[Waiting], now: i64) -> Vec<usize> {
     let mut order: Vec<usize> = (0..waiting.len()).collect();
     order.sort_by_key(|index| {
         let job = &waiting[*index];
-        (!job.urgent && !is_patient(job, now), job.since)
+        let goes_first = job.urgent || is_patient(job, now);
+        (!goes_first, !goes_first && !job.short, job.since)
     });
     order
 }
