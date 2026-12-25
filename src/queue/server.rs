@@ -76,6 +76,7 @@ struct Job {
     since: i64,
     started: Option<i64>,
     group: Option<Box<dyn Group>>,
+    cpu_ms: u64,
     memory_used: u64,
     memory_max: u64,
     vram_used: u64,
@@ -115,18 +116,29 @@ fn need(request: &Request, typical: Option<Typical>) -> Need {
 
 impl Job {
     fn promised(&self, time: i64) -> Need {
-        let is_guess = self.request.declared.vram.is_none() && self.typical.is_none_or(|typical| typical.need.vram == 0);
-        match self.started {
-            Some(started) if is_guess => Need {
-                vram: guess_or_seen(self.need.vram, self.vram_max, time - started),
-                ..self.need
+        let Some(started) = self.started else { return self.need };
+        let ran = time - started;
+        let declared = &self.request.declared;
+        let are_cores_guessed = declared.cores.is_none() && self.typical.is_none() && self.group.is_some();
+        let is_vram_guessed = declared.vram.is_none() && self.typical.is_none_or(|typical| typical.need.vram == 0);
+        Need {
+            cores: if are_cores_guessed {
+                guess_or_seen(self.need.cores, self.cpu_ms as f64 / 1000.0 / ran.max(1) as f64, ran)
+            } else {
+                self.need.cores
             },
-            _ => self.need,
+            vram: if is_vram_guessed {
+                guess_or_seen(self.need.vram, self.vram_max, ran)
+            } else {
+                self.need.vram
+            },
+            ..self.need
         }
     }
 
     fn sample(&mut self) {
         let Some(group) = &self.group else { return };
+        self.cpu_ms = group.cpu_ms().unwrap_or(self.cpu_ms);
         self.memory_used = group.memory().unwrap_or_default();
         self.memory_max = self.memory_max.max(self.memory_used);
         if self.need.vram > 0 {
@@ -196,6 +208,7 @@ impl Queue {
                 since: request.since.unwrap_or_else(now),
                 started: None,
                 group: None,
+                cpu_ms: 0,
                 memory_used: 0,
                 memory_max: 0,
                 vram_used: 0,
@@ -368,7 +381,7 @@ impl Queue {
         };
         let time = now();
         let ran = time - started;
-        let cpu_ms = group.cpu_ms().unwrap_or_default();
+        let cpu_ms = job.cpu_ms;
         let stopped = group.stop_everything_but(job.pid).unwrap_or_default();
         lock(&self.history).add(&Run {
             time,

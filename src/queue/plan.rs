@@ -55,7 +55,7 @@ impl Obstacle {
     }
 }
 
-pub fn guess_or_seen(guess: u64, seen: u64, ran: i64) -> u64 {
+pub fn guess_or_seen<T>(guess: T, seen: T, ran: i64) -> T {
     if ran < GUESS_HOLDS_SECONDS { guess } else { seen }
 }
 

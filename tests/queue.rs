@@ -193,6 +193,29 @@ fn a_guess_about_gpu_memory_holds_others_back_only_for_a_minute() {
 }
 
 #[test]
+fn a_guess_about_cores_holds_others_back_only_for_a_minute() {
+    let script = Need {
+        cores: 4.0,
+        memory: GIBIBYTE,
+        vram: 0,
+    };
+    let after = |ran: i64, seen: f64| {
+        let running = Running {
+            need: Need {
+                cores: guess_or_seen(script.cores, seen, ran),
+                ..script
+            },
+            memory_used: GIBIBYTE,
+            vram_used: 0,
+        };
+        decide(&idle(), &[running; 4], &[waiting(script, 0)], 1)
+    };
+    assert_eq!(after(5, 0.5), [Some(Obstacle::Cores)]);
+    assert_eq!(after(60, 0.5), [None]);
+    assert_eq!(after(60, 4.0), [Some(Obstacle::Cores)], "a script that does use its cores keeps them");
+}
+
+#[test]
 fn heavy_commands_are_found_wherever_agents_put_them() {
     for (script, found) in [
         ("cargo build --release", Some("cargo build")),
