@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::ffi::OsStr;
 use std::fs;
+use std::iter::successors;
 use std::path::{Component, Path, PathBuf};
 
 use crate::status::field;
@@ -238,6 +239,31 @@ impl Processes {
         Some(owner)
     }
 
+    fn reaped_unseen(&self, stats: &HashMap<u32, Stat>) -> HashMap<u32, u64> {
+        let mut unseen = HashMap::new();
+        let mut exited = Vec::new();
+        for (pid, process) in &self.known {
+            match stats.get(pid).filter(|stat| stat.started == process.started) {
+                Some(stat) => {
+                    unseen.insert(*pid, stat.reaped_ticks.saturating_sub(process.reaped_ticks));
+                }
+                None => exited.push(process),
+            }
+        }
+        for process in exited {
+            let mut already_counted = process.busy_ticks + process.reaped_ticks;
+            let ancestors = successors(Some(process.parent), |pid| self.known.get(pid).map(|ancestor| ancestor.parent));
+            for ancestor in ancestors.take(self.known.len()) {
+                if let Some(reaped) = unseen.get_mut(&ancestor) {
+                    let inherited = already_counted.min(*reaped);
+                    *reaped -= inherited;
+                    already_counted -= inherited;
+                }
+            }
+        }
+        unseen
+    }
+
     pub fn refresh(&mut self) -> HashMap<Owner, u64> {
         let stats: HashMap<u32, Stat> = fs::read_dir(self.root.join("proc"))
             .into_iter()
@@ -251,12 +277,7 @@ impl Processes {
         let first = self.known.is_empty();
         let mut spent: HashMap<Owner, u64> = HashMap::new();
         let mut current = HashMap::new();
-        let mut exited: HashMap<u32, u64> = HashMap::new();
-        for (pid, process) in &self.known {
-            if stats.get(pid).is_none_or(|stat| stat.started != process.started) {
-                *exited.entry(process.parent).or_default() += process.busy_ticks + process.reaped_ticks;
-            }
-        }
+        let short_lived = self.reaped_unseen(&stats);
         for (pid, stat) in &stats {
             let Some(owner) = self.owner(*pid, &stats, &mut owners) else { continue };
             let kernel = *pid == KERNEL_THREADS_PARENT || stat.parent == KERNEL_THREADS_PARENT;
@@ -271,15 +292,12 @@ impl Processes {
                 None if first => 0,
                 None => stat.busy_ticks,
             };
-            let short_lived = match before {
-                Some(before) => {
-                    let already_counted = exited.get(pid).copied().unwrap_or_default();
-                    stat.reaped_ticks.saturating_sub(before.reaped_ticks).saturating_sub(already_counted)
-                }
+            let reaped = match before {
+                Some(_) => short_lived[pid],
                 None if first => 0,
                 None => stat.reaped_ticks,
             };
-            *spent.entry(owner.clone()).or_default() += own + short_lived;
+            *spent.entry(owner.clone()).or_default() += own + reaped;
             current.insert(
                 *pid,
                 Process {

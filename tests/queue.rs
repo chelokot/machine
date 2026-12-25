@@ -1,3 +1,5 @@
+mod random;
+
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -13,23 +15,13 @@ use machine::queue::plan::{Capacity, GIBIBYTE, Need, Obstacle, PATIENCE_SECONDS,
 use machine::queue::server::{Host, Queue};
 use machine::queue::words::{kind, parse_bytes};
 use machine::usage::store::Store;
+use random::Random;
 
-struct Random(u64);
-
-impl Random {
-    fn below(&mut self, limit: u64) -> u64 {
-        self.0 ^= self.0 << 13;
-        self.0 ^= self.0 >> 7;
-        self.0 ^= self.0 << 17;
-        self.0 % limit
-    }
-
-    fn need(&mut self) -> Need {
-        Need {
-            cores: self.below(200) as f64 / 10.0,
-            memory: self.below(80) * GIBIBYTE,
-            vram: if self.below(3) == 0 { self.below(30) * GIBIBYTE } else { 0 },
-        }
+fn random_need(random: &mut Random) -> Need {
+    Need {
+        cores: random.below(200) as f64 / 10.0,
+        memory: random.below(80) * GIBIBYTE,
+        vram: if random.below(3) == 0 { random.below(30) * GIBIBYTE } else { 0 },
     }
 }
 
@@ -58,7 +50,7 @@ fn admitted_commands_never_promise_more_than_the_machine_has() {
         };
         let running: Vec<Running> = (0..random.below(5))
             .map(|_| Running {
-                need: capacity.limit(random.need()),
+                need: capacity.limit(random_need(&mut random)),
                 memory_used: random.below(40) * GIBIBYTE,
                 vram_used: random.below(10) * GIBIBYTE,
             })
@@ -67,7 +59,7 @@ fn admitted_commands_never_promise_more_than_the_machine_has() {
             .map(|_| Waiting {
                 urgent: random.below(4) == 0,
                 since: random.below(PATIENCE_SECONDS as u64) as i64,
-                need: random.need(),
+                need: random_need(&mut random),
             })
             .collect();
         let decisions = decide(&capacity, &running, &queue, PATIENCE_SECONDS);
@@ -104,7 +96,9 @@ fn a_patient_command_starts_once_nothing_else_runs_however_big_it_is() {
             vram_available: random.below(24) * GIBIBYTE,
             ..idle()
         };
-        let queue: Vec<Waiting> = (0..1 + random.below(6)).map(|_| waiting(random.need(), random.below(100) as i64)).collect();
+        let queue: Vec<Waiting> = (0..1 + random.below(6))
+            .map(|_| waiting(random_need(&mut random), random.below(100) as i64))
+            .collect();
         assert_eq!(
             decide(&capacity, &[], &queue, PATIENCE_SECONDS + 100)[order(&queue, PATIENCE_SECONDS + 100)[0]],
             None
