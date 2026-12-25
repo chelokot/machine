@@ -1,4 +1,6 @@
-use std::collections::HashMap;
+mod random;
+
+use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -16,6 +18,7 @@ use machine::usage::store::{HOUR, KilledProcess, MINUTES_KEPT_SECONDS, Store, Sy
 use machine::usage::system::{Counters, Levels};
 use machine::usage::view::{Period, View};
 use machine::usage::web::Dashboard;
+use random::Random;
 
 const GIBIBYTE: u64 = 1024 * 1024 * 1024;
 
@@ -200,6 +203,74 @@ fn cpu_time_is_counted_once_even_for_processes_nobody_saw() {
         "20 more ticks of cc and 300 of children that came and went between looks"
     );
     assert_eq!(total(processes.refresh()), 0);
+}
+
+#[derive(Clone, Copy)]
+struct Life {
+    parent: u32,
+    own: u64,
+    reaped: u64,
+}
+
+#[test]
+fn cpu_time_is_counted_once_however_process_trees_end() {
+    const INIT: u32 = 1;
+    for seed in 1..=60 {
+        let fixture = Fixture::new();
+        let place = fixture.folder("Documents/Projects/build");
+        let start = |pid, parent| {
+            fixture.start(&Fake {
+                pid,
+                parent,
+                arguments: &["cc"],
+                place: &place,
+                thread: None,
+            });
+        };
+        let mut random = Random(seed);
+        let mut alive = BTreeMap::from([(INIT, Life { parent: 0, own: 0, reaped: 0 })]);
+        start(INIT, 0);
+        let mut processes = fixture.processes();
+        processes.refresh();
+        let (mut really_spent, mut counted) = (0, 0);
+        for next in 2..200 {
+            let chosen = *alive.keys().nth(random.below(alive.len() as u64) as usize).unwrap();
+            match random.below(5) {
+                0 | 1 => {
+                    start(next, chosen);
+                    alive.insert(
+                        next,
+                        Life {
+                            parent: chosen,
+                            own: 0,
+                            reaped: 0,
+                        },
+                    );
+                }
+                2 | 3 => {
+                    let ticks = random.below(100);
+                    really_spent += ticks;
+                    alive.get_mut(&chosen).unwrap().own += ticks;
+                }
+                _ if chosen != INIT => {
+                    let ended = alive.remove(&chosen).unwrap();
+                    fixture.exit(chosen);
+                    alive.get_mut(&ended.parent).unwrap().reaped += ended.own + ended.reaped;
+                    for orphan in alive.values_mut().filter(|life| life.parent == chosen) {
+                        orphan.parent = INIT;
+                    }
+                }
+                _ => {}
+            }
+            if random.below(6) == 0 {
+                for (pid, life) in &alive {
+                    fixture.spend(*pid, life.parent, life.own, life.reaped);
+                }
+                counted += processes.refresh().values().sum::<u64>();
+                assert_eq!(counted, really_spent, "seed {seed}, step {next}");
+            }
+        }
+    }
 }
 
 #[test]
