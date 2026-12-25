@@ -16,7 +16,7 @@
       flake = false;
     };
     exposedcat-dotfiles = {
-      url = "github:ExposedCat/dotfiles/0b9071e95f67f67dabb917d761a4fa2948c1148e";
+      url = "github:ExposedCat/dotfiles";
       flake = false;
     };
   };
