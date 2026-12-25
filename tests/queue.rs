@@ -44,7 +44,12 @@ fn idle() -> Capacity {
 }
 
 fn waiting(need: Need, since: i64) -> Waiting {
-    Waiting { need, urgent: false, since }
+    Waiting {
+        need,
+        short: false,
+        urgent: false,
+        since,
+    }
 }
 
 #[test]
@@ -65,6 +70,7 @@ fn admitted_commands_never_promise_more_than_the_machine_has() {
             .collect();
         let queue: Vec<Waiting> = (0..random.below(8))
             .map(|_| Waiting {
+                short: random.below(3) == 0,
                 urgent: random.below(4) == 0,
                 since: random.below(PATIENCE_SECONDS as u64) as i64,
                 need: random.need(),
@@ -152,6 +158,7 @@ fn a_render_does_not_wait_for_the_processor_and_urgent_work_does_not_pass_it_for
     }];
     let urgent = Waiting {
         need: build,
+        short: false,
         urgent: true,
         since: 100,
     };
@@ -164,6 +171,27 @@ fn a_render_does_not_wait_for_the_processor_and_urgent_work_does_not_pass_it_for
         decide(&idle(), &running, &patient, PATIENCE_SECONDS + 1),
         [Some(Obstacle::Cores), None, Some(Obstacle::Turn)]
     );
+}
+
+#[test]
+fn short_commands_go_before_long_ones_but_not_before_urgent_or_patient_ones() {
+    let need = Need {
+        cores: 12.0,
+        memory: GIBIBYTE,
+        vram: 0,
+    };
+    let short = Waiting {
+        short: true,
+        ..waiting(need, 30)
+    };
+    let urgent = Waiting {
+        urgent: true,
+        ..waiting(need, 20)
+    };
+    let queue = [waiting(need, 0), waiting(need, 10), urgent, short];
+    assert_eq!(order(&queue, 40), [2, 3, 0, 1]);
+    assert_eq!(order(&queue, PATIENCE_SECONDS + 5), [0, 2, 3, 1]);
+    assert_eq!(decide(&idle(), &[], &[waiting(need, 0), short], 40), [Some(Obstacle::Cores), None]);
 }
 
 #[test]
