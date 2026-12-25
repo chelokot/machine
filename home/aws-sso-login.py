@@ -36,7 +36,12 @@ with sync_playwright() as playwright:
         page.get_by_label("MFA code").fill(pyotp.TOTP(totp_seed).now())
         page.get_by_role("button", name="Sign in").click()
         page.get_by_role("button", name="Confirm and continue").click()
-        page.get_by_text("Request approved").wait_for()
+        allow_access = page.get_by_role("button", name="Allow access")
+        request_approved = page.get_by_text("Request approved")
+        allow_access.or_(request_approved).wait_for()
+        if allow_access.is_visible():
+            allow_access.click()
+        request_approved.wait_for()
     except Exception:
         page.screenshot(path=failure_screenshot)
         login.kill()
