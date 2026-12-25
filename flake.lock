@@ -19,17 +19,16 @@
     "exposedcat-dotfiles": {
       "flake": false,
       "locked": {
-        "lastModified": 1779226736,
-        "narHash": "sha256-cbaPRFXqhU1G/ry43H/HMppLITeLAxG/D/nxc1pxmes=",
+        "lastModified": 1798159945,
+        "narHash": "sha256-/7/AQUy7YPZg02cOfLJo9L3SN5bkYgdif9UvVRPM3WQ=",
         "owner": "ExposedCat",
         "repo": "dotfiles",
-        "rev": "0b9071e95f67f67dabb917d761a4fa2948c1148e",
+        "rev": "0491472382bd45c33bcc393d88451f9d91f17e7d",
         "type": "github"
       },
       "original": {
         "owner": "ExposedCat",
         "repo": "dotfiles",
-        "rev": "0b9071e95f67f67dabb917d761a4fa2948c1148e",
         "type": "github"
       }
     },
