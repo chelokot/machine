@@ -33,7 +33,10 @@ let
 in
 {
   systemd.user.slices.queue = {
-    Unit.Description = "Commands started with machine run";
+    Unit = {
+      Description = "Commands started with machine run";
+      X-SwitchMethod = "keep-old";
+    };
     Slice.CPUWeight = 300;
   };
 
