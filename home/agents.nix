@@ -30,7 +30,7 @@ let
   };
   skillSources = [
     "$HOME/.local/share/agents-private/skills"
-    "$HOME/.local/share/oriane/skills"
+    "$HOME/.local/share/oriane-skills/skills"
   ];
   skillTargets = [
     ".claude/skills"
@@ -68,7 +68,7 @@ in
           [ -L "$existing" ] || continue
           dest="$(readlink "$existing")"
           case "$dest" in
-            "$HOME/.local/share/agents-private/skills/"*|"$HOME/.local/share/oriane/skills/"*)
+            "$HOME/.local/share/agents-private/skills/"*|"$HOME/.local/share/oriane-skills/skills/"*|"$HOME/.local/share/oriane/skills/"*)
               [ -f "$dest/SKILL.md" ] || rm -f "$existing"
               ;;
           esac
