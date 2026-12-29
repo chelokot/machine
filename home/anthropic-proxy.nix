@@ -10,9 +10,11 @@ in
       http_port 3128
       acl loylex src ${loylex}
       acl anthropic dstdomain .anthropic.com .claude.ai .claude.com
+      acl antigravity dstdomain .googleapis.com .googleusercontent.com accounts.google.com
       acl CONNECT method CONNECT
       acl https port 443
       http_access allow loylex anthropic CONNECT https
+      http_access allow loylex antigravity CONNECT https
       http_access deny all
       cache deny all
       access_log stdio:/dev/stdout
