@@ -1,0 +1,3 @@
+disable dnf-makecache.timer
+disable raid-check.timer
+disable ModemManager.service
