@@ -14,6 +14,7 @@ RUN jq '.transports.docker["ghcr.io/chelokot/machine"] = [{"type": "sigstoreSign
     mv /etc/containers/policy.json.new /etc/containers/policy.json && \
     tee -a /etc/selinux/targeted/contexts/files/file_contexts.local /etc/selinux/targeted/active/file_contexts.local < /usr/share/machine/nix.fc > /dev/null && \
     systemctl enable btrfs-compress.service nix.mount nix-daemon.socket tailscaled.service warp-svc.service && \
+    systemctl disable dnf-makecache.timer raid-check.timer ModemManager.service && \
     systemctl --global enable podman.socket && \
     systemctl --global mask grub-boot-success.service grub-boot-success.timer && \
     bootc container lint
