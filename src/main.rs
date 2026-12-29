@@ -443,6 +443,7 @@ fn main() -> ExitCode {
             checkout.push()?;
             capture_tools(&home, &host)?;
             Checkout::open(&Repo::Agents.target(&home))?.pull()?;
+            Checkout::open(&Repo::Oriane.target(&home))?.pull()?;
             switch(&checkout.root, &host)?;
             desktop::apply(&checkout.root, &state(&home))?;
             desktop::export_container_apps(&checkout.root, &home, &env::var("USER")?)
@@ -451,6 +452,7 @@ fn main() -> ExitCode {
             let checkout = Checkout::open(&Repo::Machine.target(&home))?;
             checkout.pull()?;
             Checkout::open(&Repo::Agents.target(&home))?.pull()?;
+            Checkout::open(&Repo::Oriane.target(&home))?.pull()?;
             switch(&checkout.root, &host)?;
             desktop::apply(&checkout.root, &state(&home))?;
             desktop::export_container_apps(&checkout.root, &home, &env::var("USER")?)

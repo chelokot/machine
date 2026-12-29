@@ -12,6 +12,7 @@ pub enum Repo {
     Dev,
     Machine,
     Agents,
+    Oriane,
 }
 
 impl Repo {
@@ -20,6 +21,7 @@ impl Repo {
             Repo::Dev => "chelokot/dev",
             Repo::Machine => "chelokot/machine",
             Repo::Agents => "chelokot/agents-private",
+            Repo::Oriane => "chelokot/oriane",
         }
     }
 
@@ -28,6 +30,7 @@ impl Repo {
             Repo::Dev => ("MACHINE_DEV_REPO", "MACHINE_DEV_REMOTE", "dev"),
             Repo::Machine => ("MACHINE_REPO", "MACHINE_REMOTE", "machine"),
             Repo::Agents => ("MACHINE_AGENTS_REPO", "MACHINE_AGENTS_REMOTE", "agents-private"),
+            Repo::Oriane => ("MACHINE_ORIANE_REPO", "MACHINE_ORIANE_REMOTE", "oriane"),
         };
         Target {
             checkout: env::var_os(checkout_variable).map_or_else(|| home.join(".local/share").join(directory), PathBuf::from),

@@ -28,6 +28,17 @@ let
       work
     ];
   };
+  skillSources = [
+    "$HOME/.local/share/agents-private/skills"
+    "$HOME/.local/share/oriane/skills"
+  ];
+  skillTargets = [
+    ".claude/skills"
+    ".codex/skills"
+    ".agents/skills"
+    ".config/opencode/skills"
+    ".gemini/antigravity/skills"
+  ];
 in
 {
   assertions = [
@@ -47,6 +58,32 @@ in
       '') targets
     )
   );
+
+  home.activation.agentSkills = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+    run sh -c '
+      set -eu
+      for target_dir in ${lib.concatMapStringsSep " " (t: ''"$HOME/${t}"'') skillTargets}; do
+        mkdir -p "$target_dir"
+        for existing in "$target_dir"/*; do
+          [ -L "$existing" ] || continue
+          dest="$(readlink "$existing")"
+          case "$dest" in
+            "$HOME/.local/share/agents-private/skills/"*|"$HOME/.local/share/oriane/skills/"*)
+              [ -f "$dest/SKILL.md" ] || rm -f "$existing"
+              ;;
+          esac
+        done
+        for src_root in ${lib.concatMapStringsSep " " (s: ''"${s}"'') skillSources}; do
+          [ -d "$src_root" ] || continue
+          for skill_dir in "$src_root"/*; do
+            [ -f "$skill_dir/SKILL.md" ] || continue
+            name="$(basename "$skill_dir")"
+            ln -sfn "$skill_dir" "$target_dir/$name"
+          done
+        done
+      done
+    '
+  '';
 
   home.activation.claudeTranscriptRetention = lib.hm.dag.entryAfter [ "queueHooks" ] ''
     run sh -c '"$1" ".cleanupPeriodDays = $2" "$3" > "$3.new" && chmod --reference="$3" "$3.new" && mv -f "$3.new" "$3"' _ ${lib.getExe pkgs.jq} ${toString claudeTranscriptDays} "$HOME/.claude/settings.json"
