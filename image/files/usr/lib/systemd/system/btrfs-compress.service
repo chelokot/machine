@@ -1,0 +1,16 @@
+[Unit]
+Description=Enable zstd compression on the btrfs root filesystem
+DefaultDependencies=no
+RequiresMountsFor=/var
+After=var.mount
+Before=local-fs.target shutdown.target
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecCondition=/usr/bin/findmnt -t btrfs --mountpoint /var
+ExecStart=/usr/bin/mount -t btrfs -o remount,compress=zstd:1 /var
+
+[Install]
+WantedBy=local-fs.target
